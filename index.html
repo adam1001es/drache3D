@@ -122,7 +122,7 @@ p{margin:0 0 14px;max-width:60ch}
       <b>M</b><span>Karte · <b>P</b> Pause · <b>N</b> Ton</span>
     </div>
     <p class="touchnote">Links ziehen zum Laufen und Lenken, rechts ziehen zum Umsehen. Am besten im Querformat spielen.</p>
-    <div class="row"><button id="bCont" hidden>Weiterspielen</button><button id="bNew">Neues Spiel</button></div>
+    <div class="row"><button id="bCont" hidden>Weiterspielen</button><button id="bNew">Neues Spiel</button><button class="gfx ghost">Grafik</button></div>
     <p class="small">Prototyp · Fortschritt wird in diesem Browser gespeichert.</p>
   </div>
 </div>
@@ -164,12 +164,20 @@ p{margin:0 0 14px;max-width:60ch}
 <div id="dlg" hidden><h3 id="dlgT"></h3><p id="dlgX"></p><div id="dlgB"></div></div>
 <div id="bigmap" hidden><canvas id="bigc" width="900" height="900"></canvas><div id="tlist"></div><button id="mapX" class="ghost">Schließen</button></div>
 <div id="msg" class="screen" hidden><div class="card"><h2 id="msgT"></h2><p id="msgX"></p><button id="msgB">Weiter</button></div></div>
-<div id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><p>Dein Drache kreist und wartet.</p><div class="row" style="justify-content:center"><button id="resume">Weiter</button><button id="toMenu" class="ghost">Hauptmenü</button></div></div></div>
+<div id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><p>Dein Drache kreist und wartet.</p><div class="row" style="justify-content:center"><button id="resume">Weiter</button><button class="gfx ghost">Grafik</button><button id="toMenu" class="ghost">Hauptmenü</button></div></div></div>
 <script src="lib/three.min.js"></script>
 <script src="lib/Water.js"></script>
 <script src="lib/Sky.js"></script>
 <script src="js/world.js"></script>
 <script src="js/actors.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/CopyShader.js"></script>
+<script src="lib/LuminosityHighPassShader.js"></script>
+<script src="lib/EffectComposer.js"></script>
+<script src="lib/RenderPass.js"></script>
+<script src="lib/ShaderPass.js"></script>
+<script src="lib/UnrealBloomPass.js"></script>
+<script src="js/gfx.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

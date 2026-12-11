@@ -464,9 +464,10 @@ const tmp = new R.Vector3(), tmp2 = new R.Vector3(), mouth = new R.Vector3(), ca
 const qa = new R.Quaternion(), qe = new R.Euler(0, 0, 0, 'YXZ');
 let last = performance.now(), T = 0, saveT = 10, obsP = 0, obsTarget = null;
 
+let lastNight = 0;
 const updateTime = dt => {
   S.dayT += dt / 720; if (S.dayT >= 1) { S.dayT -= 1; S.day++; }
-  const L = setSky(S.dayT);
+  const L = setSky(S.dayT); lastNight = L.night;
   const h = (6 + S.dayT * 24) % 24;
   ui.clock.textContent = `Tag ${S.day} · ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}${L.night > .5 ? ' · Nacht' : ''}`;
   return L;
@@ -692,6 +693,7 @@ const animateDragon = (dt, firing) => {
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
   d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5);
+  animateModel(dt, flying, gliding, firing);
   const amp = (gliding ? .1 : .6) * (1 - d.fold), f = Math.sin(d.flap);
   d.g.position.copy(d.pos);
   if (flying) d.g.position.y -= f * .3 * d.size; else d.g.position.y += 1.5 * d.size;
@@ -834,7 +836,7 @@ const updateCamera = dt => {
     camera.lookAt(lookT.set(p.x, p.y + 1.6, p.z));
   } else if ((mode === 'fly' || d.state === 'menu') && S.cam === 'fp' || d.state === 'menu') {
     d.g.updateMatrixWorld();
-    d.body.localToWorld(camT.set(0, 2.25, .95));
+    d.body.localToWorld(d.eye ? camT.copy(d.eye) : camT.set(0, 2.25, .95));
     camera.position.copy(camT);
     if (!look.drag && Math.abs(stick.x) + Math.abs(stick.y) >= 0) { look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.2)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.2)); }
     qe.set(d.pitch * .85 - .14 + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
@@ -923,7 +925,7 @@ const frame = now => {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, .05); last = now;
   if (!paused) step(dt);
-  renderer.render(scene, camera);
+  renderFrame(mode === 'fly' || mode === 'crash' || dragon.state === 'menu' ? dragon.pos : rider.pos, lastNight);
 };
 
 /* Startbild: Ritt über den Bosporus bei Sonnenuntergang */

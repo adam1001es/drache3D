@@ -10,7 +10,7 @@ const coarse = matchMedia('(pointer:coarse)').matches;
 const C = hex => new R.Color(hex).convertSRGBToLinear();
 let seed = 11;
 const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-const L1 = o => { o.traverse(c => c.layers.set(1)); return o; };
+const L1 = o => { o.traverse(c => { c.layers.set(1); c.castShadow = true; }); return o; };
 
 /* ---------- Rauschen ---------- */
 const hash = (x, z) => { let n = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967295; };
@@ -49,6 +49,51 @@ const cityD = (x, z) => {
   const d = Math.max(inR(-1000, 380, -60, 680, 1), inR(-650, 380, -720, 60, .95), inR(600, 1150, -520, 700, .7));
   return d * (.8 + .3 * noise(x * .01, z * .01));
 };
+
+/* Prozedurale Texturen: Putz mit Fenstern, Dachziegel, Steinquader, Bodenstruktur */
+const canvasTex = (w, h, draw, srgb = true) => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new R.CanvasTexture(c); if (srgb) t.encoding = R.sRGBEncoding; t.anisotropy = 4; return t;
+};
+const speckle = (x, w, h, n, a, dark) => { for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${dark ? '60,40,20' : '255,255,255'},${Math.random() * a})`; const r = Math.random() * 6 + 1; x.fillRect(Math.random() * w, Math.random() * h, r, r); } };
+const TEX = {};
+{
+  const wins = [];
+  TEX.wall = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#f3ede2'; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, .07, true); speckle(x, w, h, 500, .08);
+    x.fillStyle = '#b9a88e'; x.fillRect(0, h - 26, w, 26);
+    x.fillStyle = '#8a6a4a'; x.fillRect(0, h * .48, w, 6); x.fillRect(0, 10, w, 5);
+    for (const row of [.14, .56]) for (const col of [.17, .5, .83]) {
+      if (row > .5 && col === .5) continue;
+      const cx = col * w, cy = row * h, ww = 34, hh = 52; wins.push([cx, cy, ww, hh]);
+      x.fillStyle = '#6b4a2e'; x.fillRect(cx - ww / 2 - 5, cy - 4, ww + 10, hh + 10);
+      x.fillStyle = '#2a2622'; x.beginPath(); x.moveTo(cx - ww / 2, cy + hh); x.lineTo(cx - ww / 2, cy + 12); x.quadraticCurveTo(cx, cy - 8, cx + ww / 2, cy + 12); x.lineTo(cx + ww / 2, cy + hh); x.fill();
+      x.strokeStyle = '#5a3c22'; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, cy + 2); x.lineTo(cx, cy + hh); x.moveTo(cx - ww / 2, cy + hh * .55); x.lineTo(cx + ww / 2, cy + hh * .55); x.stroke();
+    }
+    x.fillStyle = '#5a3a22'; x.fillRect(w * .5 - 16, h - 70, 32, 64); x.fillStyle = '#3a2614'; x.fillRect(w * .5 - 12, h - 64, 24, 58);
+  });
+  TEX.wallGlow = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    for (const [cx, cy, ww, hh] of wins) if (Math.random() < .55) { const g = x.createLinearGradient(0, cy, 0, cy + hh); g.addColorStop(0, '#ffb45a'); g.addColorStop(1, '#ff8a2a'); x.fillStyle = g; x.fillRect(cx - ww / 2 + 2, cy + 8, ww - 4, hh - 8); }
+  });
+  TEX.roof = canvasTex(128, 128, (x, w, h) => {
+    x.fillStyle = '#e8e0da'; x.fillRect(0, 0, w, h);
+    for (let r = 0; r < 12; r++) { const y = r * h / 12; x.fillStyle = 'rgba(40,10,0,.35)'; x.fillRect(0, y, w, 2); for (let i = 0; i < 10; i++) { const xx = i * w / 10 + (r % 2) * 6; x.fillStyle = `rgba(255,255,255,${Math.random() * .25})`; x.beginPath(); x.ellipse(xx + 6, y + 6, 5, 5, 0, 0, Math.PI); x.fill(); x.fillStyle = 'rgba(50,15,0,.25)'; x.fillRect(xx, y, 1.5, h / 12); } }
+  });
+  TEX.roof.wrapS = TEX.roof.wrapT = R.RepeatWrapping; TEX.roof.repeat.set(3, 2);
+  TEX.stone = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#e9e2d4'; x.fillRect(0, 0, w, h);
+    for (let r = 0; r < 10; r++) for (let i = 0; i < 6; i++) { const bx = i * w / 6 + (r % 2) * w / 12, by = r * h / 10; x.fillStyle = `hsl(38,${18 + Math.random() * 10}%,${78 + Math.random() * 12}%)`; x.fillRect(bx + 1.5, by + 1.5, w / 6 - 3, h / 10 - 3); }
+    speckle(x, w, h, 700, .08, true);
+  });
+  TEX.stone.wrapS = TEX.stone.wrapT = R.RepeatWrapping; TEX.stone.repeat.set(2, 3);
+  TEX.ground = canvasTex(256, 256, (x, w, h) => {
+    const img = x.createImageData(w, h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const n = (noise(i / 16, j / 16) * .5 + noise(i / 5, j / 5) * .3 + Math.random() * .2) * 40 + 215, k = (j * w + i) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = n; img.data[k + 3] = 255; }
+    x.putImageData(img, 0, 0);
+  }, false);
+  TEX.ground.wrapS = TEX.ground.wrapT = R.RepeatWrapping; TEX.ground.repeat.set(220, 220);
+}
 
 /* ---------- Renderer ---------- */
 const renderer = new R.WebGLRenderer({ antialias: !coarse, powerPreference: 'high-performance' });
@@ -124,7 +169,7 @@ const TS = 3400, TN = coarse ? 220 : 280;
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new R.BufferAttribute(cols, 3));
-  scene.add(new R.Mesh(g, new R.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95 })));
+  const terr = new R.Mesh(g, new R.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95, map: TEX.ground, envMapIntensity: .35 })); terr.receiveShadow = terr.castShadow = true; scene.add(terr);
 }
 
 /* ---------- Kollision (Gebäude) ---------- */
@@ -159,9 +204,9 @@ const geo = {
   dome: new R.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), sph: new R.SphereGeometry(1, 12, 8),
   ico: new R.IcosahedronGeometry(1, 1), ico0: new R.IcosahedronGeometry(1, 0)
 };
-const mat = (hex, o = {}) => new R.MeshStandardMaterial(Object.assign({ color: C(hex), roughness: .85, flatShading: true }, o));
+const mat = (hex, o = {}) => new R.MeshStandardMaterial(Object.assign({ color: C(hex), roughness: .85, flatShading: true, envMapIntensity: .45 }, o));
 const M = {
-  stone: mat(0xd8c8a6), stone2: mat(0xbfae8c), dark: mat(0x4b4f58), lead: mat(0x7d8a92, { metalness: .4, roughness: .5 }),
+  stone: mat(0xd8c8a6, { map: TEX.stone }), stone2: mat(0xbfae8c, { map: TEX.stone }), dark: mat(0x4b4f58), lead: mat(0x7d8a92, { metalness: .4, roughness: .5 }),
   pink: mat(0xd59a78), white: mat(0xeee8dc), wood: mat(0x6b4a2e), roof: mat(0xb5532f), gold: mat(0xd9a640, { metalness: .7, roughness: .35 }),
   iron: mat(0x2e2e33, { metalness: .6, roughness: .4 }), red: mat(0x9c1f1a), sail: mat(0xf1eadb, { side: R.DoubleSide }), burnt: mat(0x2a2420),
   glow: new R.MeshBasicMaterial({ color: 0xffd27a })
@@ -218,6 +263,7 @@ mosque(...LM.sulei, 48, 14, 4, M.white);
 }
 
 /* ---------- Häusermeer (Instanzen) ---------- */
+const cityMat = { wall: mat(0xffffff, { flatShading: false, map: TEX.wall, emissive: 0xffffff, emissiveMap: TEX.wallGlow, emissiveIntensity: 0, roughness: .95 }), roof: mat(0xffffff, { map: TEX.roof, roughness: .8 }) };
 const ROAD = 60;
 const onRoad = v => { const m = ((v % ROAD) + ROAD) % ROAD; return m < 7 || m > ROAD - 7; };
 const lanternPos = [];
@@ -235,8 +281,8 @@ const lanternPos = [];
     addBox(jx, jz, w / 2, dd / 2, ht);
   }
   const N = list.length;
-  const walls = new R.InstancedMesh(geo.boxB, mat(0xffffff, { flatShading: false }), N);
-  const roofs = new R.InstancedMesh(new R.ConeGeometry(.78, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), mat(0xffffff), N);
+  const walls = new R.InstancedMesh(geo.boxB, cityMat.wall, N);
+  const roofs = new R.InstancedMesh(new R.ConeGeometry(.78, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), cityMat.roof, N);
   const pal = [0xeadcc2, 0xe5c89e, 0xd8b088, 0xf2e8d8, 0xd2a888, 0xe9d2b6, 0xa8785a, 0xc98f6a, 0xf0dcc8].map(C);
   const rp = [0xb5532f, 0xa84a2a, 0xc0603a, 0x9a4a30].map(C);
   const o = new R.Object3D();
@@ -246,6 +292,7 @@ const lanternPos = [];
     o.position.y = b + h; o.scale.set(w * 1.1, 2.5 + w * .2, d * 1.1); o.updateMatrix(); roofs.setMatrixAt(i, o.matrix);
     roofs.setColorAt(i, pick(rp));
   });
+  walls.castShadow = walls.receiveShadow = roofs.castShadow = roofs.receiveShadow = true;
   scene.add(walls, roofs);
 }
 /* Bäume außerhalb der Stadt */
@@ -260,12 +307,12 @@ const lanternPos = [];
     o.position.set(x, h - .5, z); o.scale.set(.8 + srand() * .5, .7 + srand() * .9, .8 + srand() * .5); o.rotation.y = srand() * 6; o.updateMatrix();
     fol.setMatrixAt(k, o.matrix); cyp.setMatrixAt(k, o.matrix); k++;
   }
-  fol.count = cyp.count = k; scene.add(fol, cyp);
+  fol.count = cyp.count = k; fol.castShadow = cyp.castShadow = fol.receiveShadow = true; scene.add(fol, cyp);
 }
 
 /* ---------- Partikel ---------- */
 const PVS = 'attribute float size;attribute vec4 col;varying vec4 vC;uniform float scale;void main(){vC=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=size*scale/-mv.z;gl_Position=projectionMatrix*mv;}';
-const PFS = 'varying vec4 vC;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.05,d);gl_FragColor=vec4(vC.rgb,vC.a*a);}';
+const PFS = 'varying vec4 vC;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.05,d);gl_FragColor=vec4(pow(vC.rgb,vec3(2.2)),vC.a*a);}';
 class PS {
   constructor(max, add) {
     this.max = max; this.i = 0; this.a = [];
@@ -340,11 +387,12 @@ const setSky = dayT => {
   const y = sunDir.y, day = clamp(y * 4 + .35, 0, 1), night = clamp(-y * 5, 0, 1);
   const fc = scene.fog.color;
   if (y >= 0) fc.copy(FOG_SET).lerp(FOG_DAY, clamp(y * 3, 0, 1)); else fc.copy(FOG_SET).lerp(FOG_NIGHT, night);
-  sunL.intensity = day * 1.6 + .05;
+  sunL.intensity = day * 1.9 + .05;
   sunL.color.setRGB(1, lerp(.62, .96, clamp(y * 3, 0, 1)), lerp(.38, .9, clamp(y * 3, 0, 1)));
-  hemi.intensity = .35 + day * .45;
+  hemi.intensity = .12 + day * .22;
+  cityMat.wall.emissiveIntensity = clamp(-y * 8 + .4, 0, 1.3);
   hemi.color.setRGB(lerp(.45, 1, day), lerp(.55, 1, day), lerp(.85, 1, day));
-  renderer.toneMappingExposure = lerp(.8, 1.1, night);
+  renderer.toneMappingExposure = lerp(.72, 1.1, night);
   stars.material.opacity = night;
   lanterns.set(clamp(-y * 6 + .3, 0, 1));
   water.material.uniforms.sunColor.value.setRGB(1, lerp(.7, .95, day), lerp(.5, .85, day)).multiplyScalar(1 - night * .9);

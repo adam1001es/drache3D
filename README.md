@@ -29,5 +29,7 @@ Auf dem Handy: links ziehen zum Bewegen, rechts ziehen zum Umsehen, Knöpfe für
 - `js/world.js`: Gelände, Wasser, Himmel, Tageszeit, Stadt und Wahrzeichen
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
 - `js/game.js`: Spielregeln, Steuerung, Oberfläche, Speicherstand
-- `lib/`: Three.js r128 mit Water und Sky (MIT-Lizenz)
+- `js/gfx.js`: Schatten, Himmelslicht, Leuchten, Farbstimmung, Grafikstufen, Laden eigener Modelle
+- `assets/`: eigene 3D-Modelle (siehe `assets/LIESMICH.md`)
+- `lib/`: Three.js r128 mit Water, Sky, GLTFLoader und Nachbearbeitung (MIT-Lizenz)
 - `alt-feuer-ueber-dem-tal.html`: erster Arcade-Prototyp

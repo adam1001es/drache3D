@@ -245,7 +245,7 @@ const placeGuns = (t, era) => {
   if (t.dead) return;
   const extra = era >= 2 ? [[t.d.r * .6, t.d.h * .5, -t.d.r * .6]] : [];
   for (const [ox, oy, oz] of [...t.d.guns, ...(era >= 3 ? extra : [])]) {
-    const m = gunMesh(era); m.position.set(t.x + ox, t.base + oy, t.z + oz); scene.add(m);
+    const m = gunMesh(era); m.position.set(t.x + ox, t.base + oy, t.z + oz); m.traverse(c => { c.castShadow = true; }); scene.add(m);
     t.guns.push({ m, x: t.x + ox, y: t.base + oy + 1.5, z: t.z + oz, hp: 30, cd: rnd(.5, 3), dead: false, t });
   }
 };
