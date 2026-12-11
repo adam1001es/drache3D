@@ -1,0 +1,352 @@
+/* Drache 3D – Welt: Gelände, Wasser, Himmel, Stadt Istanbul */
+const R = THREE;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const sstep = t => t * t * (3 - 2 * t);
+const coarse = matchMedia('(pointer:coarse)').matches;
+const C = hex => new R.Color(hex).convertSRGBToLinear();
+let seed = 11;
+const srand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const L1 = o => { o.traverse(c => c.layers.set(1)); return o; };
+
+/* ---------- Rauschen ---------- */
+const hash = (x, z) => { let n = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967295; };
+const noise = (x, z) => {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+};
+const fbm = (x, z) => { let s = 0, a = 1, f = 1, t = 0; for (let i = 0; i < 4; i++) { s += noise(x * f + i * 17.3, z * f - i * 9.1) * a; t += a; a *= .5; f *= 2.03; } return s / t; };
+
+/* ---------- Geografie Istanbul (x = Osten, z = Süden) ---------- */
+const bosX = z => 470 + 70 * Math.sin(z * .0028 + .6);
+const hornZ = x => -20 - (380 - x) * .13 + 25 * Math.sin(x * .006);
+const hornW = x => 38 + 42 * clamp((x + 900) / 1250, 0, 1);
+const waterDist = (x, z) => {
+  const d1 = 150 - Math.abs(x - bosX(z));
+  const d2 = z - (640 + 50 * Math.sin(x * .004) + 25 * Math.sin(x * .011));
+  const d3 = x < 420 && x > -1050 ? Math.min(hornW(x) - Math.abs(z - hornZ(x)), x + 1050) : -1e9;
+  return Math.max(d1, d2, d3);
+};
+const BUMPS = [[80, -230, 110, 26], [200, 200, 120, 14], [-300, 80, 140, 18], [1000, -100, 220, 70], [-1250, -1050, 260, 55], [250, -1250, 120, 30], [-600, 300, 200, 12]];
+const H = (x, z) => {
+  const dw = waterDist(x, z);
+  if (dw > 0) return -5 - Math.min(dw * .06, 15);
+  const shore = sstep(clamp(-dw / 80, 0, 1));
+  let h = 2.2 + shore * (10 + 12 * fbm(x * .003, z * .003) + 4 * noise(x * .012, z * .012));
+  for (const [bx, bz, r, bh] of BUMPS) h += bh * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (r * r)) * shore;
+  const e = Math.max(Math.abs(x), Math.abs(z)) - 1400;
+  if (e > 0) h -= e * .14;
+  return h;
+};
+const G = (x, z) => Math.max(H(x, z), 0);
+const cityD = (x, z) => {
+  if (waterDist(x, z) > -14) return 0;
+  const inR = (x0, x1, z0, z1, f) => clamp(Math.min(x - x0, x1 - x, z - z0, z1 - z) / 110, 0, 1) * f;
+  const d = Math.max(inR(-1000, 380, -60, 680, 1), inR(-650, 380, -720, 60, .95), inR(600, 1150, -520, 700, .7));
+  return d * (.8 + .3 * noise(x * .01, z * .01));
+};
+
+/* ---------- Renderer ---------- */
+const renderer = new R.WebGLRenderer({ antialias: !coarse, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = R.sRGBEncoding;
+renderer.toneMapping = R.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .8;
+renderer.domElement.id = 'gl';
+document.body.prepend(renderer.domElement);
+const scene = new R.Scene();
+scene.fog = new R.Fog(0xd99a6c, 350, 2800);
+const camera = new R.PerspectiveCamera(72, innerWidth / innerHeight, .2, 12000);
+camera.layers.enable(1);
+scene.add(camera);
+const hemi = new R.HemisphereLight(0xffffff, 0x4a4030, .5);
+const sunL = new R.DirectionalLight(0xffffff, 1.2);
+scene.add(hemi, sunL, sunL.target);
+
+const sky = new R.Sky(); sky.scale.setScalar(10000); scene.add(sky);
+{ const u = sky.material.uniforms; u.turbidity.value = 10; u.rayleigh.value = 3; u.mieCoefficient.value = .008; u.mieDirectionalG.value = .86; }
+const sunDir = new R.Vector3();
+
+/* Wasser mit selbst erzeugter Normal-Map */
+const waterNormals = (() => {
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const cx = cv.getContext('2d'), img = cx.createImageData(N, N), hgt = new Float32Array(N * N);
+  const waves = []; for (let i = 0; i < 14; i++) waves.push([Math.round(rnd(-9, 9)), Math.round(rnd(-9, 9)), rnd(0, 6.28), 1 / (1 + i * .5)]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let h = 0; for (const [kx, ky, p, a] of waves) h += Math.sin((kx * x + ky * y) / N * 6.2832 + p) * a; hgt[y * N + x] = h; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = hgt[y * N + (x + 1) % N] - hgt[y * N + (x + N - 1) % N], dy = hgt[((y + 1) % N) * N + x] - hgt[((y + N - 1) % N) * N + x];
+    const l = Math.hypot(dx, dy, 1.2), i = (y * N + x) * 4;
+    img.data[i] = (-dx / l * .5 + .5) * 255; img.data[i + 1] = (-dy / l * .5 + .5) * 255; img.data[i + 2] = (1.2 / l * .5 + .5) * 255; img.data[i + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+  const t = new R.CanvasTexture(cv); t.wrapS = t.wrapT = R.RepeatWrapping; return t;
+})();
+const water = new R.Water(new R.PlaneGeometry(10000, 10000), {
+  textureWidth: coarse ? 256 : 512, textureHeight: coarse ? 256 : 512, waterNormals,
+  sunDirection: new R.Vector3(0, 1, 0), sunColor: 0xffe2b5, waterColor: 0x1d5878, distortionScale: 3.4, fog: true
+});
+water.rotation.x = -Math.PI / 2;
+water.material.uniforms.size.value = 1.6;
+scene.add(water);
+
+/* Sterne */
+const stars = (() => {
+  const n = 1400, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const v = new R.Vector3(rnd(-1, 1), rnd(.02, 1), rnd(-1, 1)).normalize().multiplyScalar(4000); p.set([v.x, v.y, v.z], i * 3); }
+  const g = new R.BufferGeometry(); g.setAttribute('position', new R.BufferAttribute(p, 3));
+  const s = new R.Points(g, new R.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  scene.add(s); return s;
+})();
+
+/* ---------- Gelände ---------- */
+const TS = 3400, TN = coarse ? 220 : 280;
+{
+  const g = new R.PlaneGeometry(TS, TS, TN, TN); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const nr = g.attributes.normal, cols = new Float32Array(p.count * 3), c = new R.Color(), t = new R.Color();
+  const sea = C(0x3b5a52), quay = C(0xa8977a), grass = C(0x7d8448), forest = C(0x4e6232), ground = C(0xb89c74), rock = C(0x8a7d6c);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), h = p.getY(i), v = noise(x * .05, z * .05);
+    if (h < 0) c.copy(sea);
+    else if (h < 3.2) c.copy(quay);
+    else {
+      c.copy(noise(x * .008, z * .008) > .1 ? forest : grass).lerp(ground, clamp(cityD(x, z) * 1.3, 0, 1));
+      if (nr.getY(i) < .8) c.lerp(rock, .7);
+      c.multiplyScalar(.92 + v * .1);
+    }
+    cols.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new R.BufferAttribute(cols, 3));
+  scene.add(new R.Mesh(g, new R.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95 })));
+}
+
+/* ---------- Kollision (Gebäude) ---------- */
+const boxes = new Map();
+const CELL = 30;
+const addBox = (x, z, hw, hd, h = 99) => {
+  const b = { x, z, hw, hd, h };
+  for (let i = Math.floor((x - hw) / CELL); i <= Math.floor((x + hw) / CELL); i++)
+    for (let j = Math.floor((z - hd) / CELL); j <= Math.floor((z + hd) / CELL); j++) {
+      const k = i + ',' + j; if (!boxes.has(k)) boxes.set(k, []); boxes.get(k).push(b);
+    }
+};
+const collide = (p, r) => {
+  const l = boxes.get(Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL));
+  if (!l) return;
+  for (const b of l) {
+    const cx = clamp(p.x, b.x - b.hw, b.x + b.hw), cz = clamp(p.z, b.z - b.hd, b.z + b.hd);
+    let dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+    if (d >= r) continue;
+    if (d < 1e-4) {
+      const ox = b.hw - Math.abs(p.x - b.x), oz = b.hd - Math.abs(p.z - b.z);
+      if (ox < oz) p.x = b.x + Math.sign(p.x - b.x || 1) * (b.hw + r); else p.z = b.z + Math.sign(p.z - b.z || 1) * (b.hd + r);
+    } else { p.x = cx + dx / d * r; p.z = cz + dz / d * r; }
+  }
+};
+
+/* ---------- Gemeinsame Formen & Materialien ---------- */
+const geo = {
+  box: new R.BoxGeometry(1, 1, 1), boxB: new R.BoxGeometry(1, 1, 1).translate(0, .5, 0),
+  cyl: new R.CylinderGeometry(1, 1, 1, 12).translate(0, .5, 0), cyl8: new R.CylinderGeometry(1, 1, 1, 8).translate(0, .5, 0),
+  cone: new R.ConeGeometry(1, 1, 12).translate(0, .5, 0), cone8: new R.ConeGeometry(1, 1, 8).translate(0, .5, 0),
+  dome: new R.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), sph: new R.SphereGeometry(1, 12, 8),
+  ico: new R.IcosahedronGeometry(1, 1), ico0: new R.IcosahedronGeometry(1, 0)
+};
+const mat = (hex, o = {}) => new R.MeshStandardMaterial(Object.assign({ color: C(hex), roughness: .85, flatShading: true }, o));
+const M = {
+  stone: mat(0xd8c8a6), stone2: mat(0xbfae8c), dark: mat(0x4b4f58), lead: mat(0x7d8a92, { metalness: .4, roughness: .5 }),
+  pink: mat(0xd59a78), white: mat(0xeee8dc), wood: mat(0x6b4a2e), roof: mat(0xb5532f), gold: mat(0xd9a640, { metalness: .7, roughness: .35 }),
+  iron: mat(0x2e2e33, { metalness: .6, roughness: .4 }), red: mat(0x9c1f1a), sail: mat(0xf1eadb, { side: R.DoubleSide }), burnt: mat(0x2a2420),
+  glow: new R.MeshBasicMaterial({ color: 0xffd27a })
+};
+const part = (parent, g, m, x, y, z, sx, sy, sz, ry = 0) => { const o = new R.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.y = ry; parent.add(o); return o; };
+
+/* ---------- Wahrzeichen ---------- */
+const LM = {
+  galata: [80, -230], sophia: [120, 280], blue: [60, 430], sulei: [-300, 80], topkapi: [200, 170], kaserne: [-40, 330],
+  bazaar: [-180, 250], tavern: [150, -165], chainN: [280, -105], chainS: [280, 92], kiz: [540, 380], uskudar: [720, 200], rumeli: [250, -1250], lair: [-1250, -1050]
+};
+const keepClear = [[...LM.galata, 30], [...LM.sophia, 55], [...LM.blue, 55], [...LM.sulei, 50], [...LM.topkapi, 50], [...LM.kaserne, 40], [...LM.bazaar, 22], [...LM.tavern, 14], [...LM.chainN, 18], [...LM.chainS, 18], [...LM.uskudar, 40], [...LM.rumeli, 70]];
+
+const minaret = (g, x, z, h, base) => {
+  part(g, geo.cyl8, M.white, x, base, z, 1.6, h, 1.6);
+  part(g, geo.cyl8, M.white, x, base + h * .72, z, 2.3, 1, 2.3);
+  part(g, geo.cyl8, M.white, x, base + h * .9, z, 2.1, .8, 2.1);
+  part(g, geo.cone8, M.lead, x, base + h, z, 1.7, 9, 1.7);
+};
+const mosque = (x, z, w, domeR, mins, col) => {
+  const g = new R.Group(), b = G(x, z) - 1; g.position.set(x, 0, z);
+  part(g, geo.boxB, col, 0, b, 0, w, domeR * 1.2, w);
+  part(g, geo.cyl, col, 0, b + domeR * 1.2, 0, domeR * 1.05, domeR * .35, domeR * 1.05);
+  part(g, geo.dome, M.lead, 0, b + domeR * 1.55, 0, domeR, domeR * .85, domeR);
+  part(g, geo.cone8, M.gold, 0, b + domeR * 2.4, 0, .5, 3, .5);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) part(g, geo.dome, M.lead, dx * domeR * .9, b + domeR * 1.2, dz * domeR * .9, domeR * .6, domeR * .5, domeR * .6);
+  for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) part(g, geo.dome, M.lead, dx * w * .36, b + domeR * 1.2, dz * w * .36, domeR * .32, domeR * .3, domeR * .32);
+  const m = w * .5 + 5;
+  const spots = [[m, m], [-m, m], [m, -m], [-m, -m], [m * 1.6, m * .2], [-m * 1.6, m * .2]];
+  for (let i = 0; i < mins; i++) minaret(g, spots[i][0], spots[i][1], domeR * 3.2, b);
+  scene.add(g); addBox(x, z, w / 2, w / 2, domeR * 2.4);
+  return g;
+};
+mosque(...LM.sophia, 58, 17, 4, M.pink);
+mosque(...LM.blue, 52, 15, 6, M.white);
+mosque(...LM.sulei, 48, 14, 4, M.white);
+
+/* Theodosianische Landmauern */
+{
+  const x0 = -1000, z0 = hornZ(x0) + hornW(x0) + 6, z1 = 630;
+  for (let z = z0; z < z1; z += 24) {
+    const h = G(x0, z);
+    part(scene, geo.boxB, M.stone2, x0, h - 2, z + 12, 5, 14, 24);
+    part(scene, geo.boxB, M.stone2, x0, h - 2, z, 10, 20, 10);
+    addBox(x0, z + 12, 3, 12, 18);
+  }
+}
+/* Drachenhort */
+{
+  const [x, z] = LM.lair, h = G(x, z);
+  for (let i = 0; i < 8; i++) { const a = .5 + i / 8 * 5.2; const r = part(scene, geo.ico0, mat(0x8a8070), x + Math.cos(a) * 32, G(x + Math.cos(a) * 32, z + Math.sin(a) * 32) + 1, z + Math.sin(a) * 32, rnd(4, 7), rnd(5, 11), rnd(4, 7)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); }
+  part(scene, geo.cyl, mat(0x5a4632), x, h - .3, z, 9, 1.2, 9);
+  for (let i = 0; i < 3; i++) part(scene, geo.ico, mat(0xd9cfb0), x + rnd(-3, 3), h + 1.3, z + rnd(-3, 3), 1.2, 1.6, 1.2);
+}
+
+/* ---------- Häusermeer (Instanzen) ---------- */
+const ROAD = 60;
+const onRoad = v => { const m = ((v % ROAD) + ROAD) % ROAD; return m < 7 || m > ROAD - 7; };
+const lanternPos = [];
+{
+  const list = [];
+  for (let x = -1100; x < 1200; x += 14) for (let z = -800; z < 720; z += 14) {
+    const jx = x + srand() * 4 - 2, jz = z + srand() * 4 - 2, d = cityD(jx, jz);
+    if (srand() > d * .92) continue;
+    if (onRoad(jx) || onRoad(jz)) { if (srand() < .04) lanternPos.push(jx, G(jx, jz) + 4, jz); continue; }
+    if (keepClear.some(([kx, kz, r]) => (jx - kx) ** 2 + (jz - kz) ** 2 < r * r)) continue;
+    const w = 7 + srand() * 5, dd = 7 + srand() * 5, h0 = G(jx, jz);
+    if (Math.abs(G(jx + 6, jz) - G(jx - 6, jz)) + Math.abs(G(jx, jz + 6) - G(jx, jz - 6)) > 7) continue;
+    const ht = 5 + srand() * 6 + d * 5 + (srand() < .08 ? 6 : 0);
+    list.push([jx, jz, w, dd, ht, h0]);
+    addBox(jx, jz, w / 2, dd / 2, ht);
+  }
+  const N = list.length;
+  const walls = new R.InstancedMesh(geo.boxB, mat(0xffffff, { flatShading: false }), N);
+  const roofs = new R.InstancedMesh(new R.ConeGeometry(.78, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), mat(0xffffff), N);
+  const pal = [0xeadcc2, 0xe5c89e, 0xd8b088, 0xf2e8d8, 0xd2a888, 0xe9d2b6, 0xa8785a, 0xc98f6a, 0xf0dcc8].map(C);
+  const rp = [0xb5532f, 0xa84a2a, 0xc0603a, 0x9a4a30].map(C);
+  const o = new R.Object3D();
+  list.forEach(([x, z, w, d, h, b], i) => {
+    o.position.set(x, b - 1.5, z); o.scale.set(w, h + 1.5, d); o.rotation.set(0, 0, 0); o.updateMatrix(); walls.setMatrixAt(i, o.matrix);
+    walls.setColorAt(i, pick(pal));
+    o.position.y = b + h; o.scale.set(w * 1.1, 2.5 + w * .2, d * 1.1); o.updateMatrix(); roofs.setMatrixAt(i, o.matrix);
+    roofs.setColorAt(i, pick(rp));
+  });
+  scene.add(walls, roofs);
+}
+/* Bäume außerhalb der Stadt */
+{
+  const N = coarse ? 900 : 1600;
+  const fol = new R.InstancedMesh(new R.ConeGeometry(3, 9, 6).translate(0, 7, 0), mat(0x3d5a2c), N);
+  const cyp = new R.InstancedMesh(new R.CylinderGeometry(.5, .6, 3, 5).translate(0, 1.5, 0), mat(0x5a3c22), N);
+  const o = new R.Object3D(); let k = 0, t = 0;
+  while (k < N && t++ < 60000) {
+    const x = srand() * 3000 - 1500, z = srand() * 3000 - 1500, h = H(x, z);
+    if (h < 4 || cityD(x, z) > .15 || noise(x * .01, z * .01) < -.2) continue;
+    o.position.set(x, h - .5, z); o.scale.set(.8 + srand() * .5, .7 + srand() * .9, .8 + srand() * .5); o.rotation.y = srand() * 6; o.updateMatrix();
+    fol.setMatrixAt(k, o.matrix); cyp.setMatrixAt(k, o.matrix); k++;
+  }
+  fol.count = cyp.count = k; scene.add(fol, cyp);
+}
+
+/* ---------- Partikel ---------- */
+const PVS = 'attribute float size;attribute vec4 col;varying vec4 vC;uniform float scale;void main(){vC=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=size*scale/-mv.z;gl_Position=projectionMatrix*mv;}';
+const PFS = 'varying vec4 vC;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.05,d);gl_FragColor=vec4(vC.rgb,vC.a*a);}';
+class PS {
+  constructor(max, add) {
+    this.max = max; this.i = 0; this.a = [];
+    for (let k = 0; k < max; k++) this.a.push({ l: 0 });
+    const g = this.g = new R.BufferGeometry();
+    this.P = new Float32Array(max * 3); this.C = new Float32Array(max * 4); this.S = new Float32Array(max);
+    g.setAttribute('position', new R.BufferAttribute(this.P, 3)); g.setAttribute('col', new R.BufferAttribute(this.C, 4)); g.setAttribute('size', new R.BufferAttribute(this.S, 1));
+    this.m = new R.ShaderMaterial({ uniforms: { scale: { value: 400 } }, vertexShader: PVS, fragmentShader: PFS, transparent: true, depthWrite: false, blending: add ? R.AdditiveBlending : R.NormalBlending });
+    const o = new R.Points(g, this.m); o.frustumCulled = false; o.renderOrder = add ? 3 : 2; o.layers.set(1); scene.add(o);
+  }
+  emit(x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a0, o) {
+    const p = this.a[this.i]; this.i = (this.i + 1) % this.max;
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.l = p.L = life; p.s0 = s0; p.s1 = s1; p.c0 = c0; p.c1 = c1; p.a0 = a0;
+    p.drag = o && o.drag || 0; p.rise = o && o.rise || 0; p.dmg = o && o.dmg || 0; p.fin = o && o.fin || 0;
+    return p;
+  }
+  update(dt) {
+    const { P, C: Cc, S } = this;
+    for (let k = 0; k < this.max; k++) {
+      const p = this.a[k];
+      if (p.l <= 0) { S[k] = 0; continue; }
+      p.l -= dt; if (p.l <= 0) { S[k] = 0; continue; }
+      const t = 1 - p.l / p.L, dr = Math.exp(-p.drag * dt);
+      p.vx *= dr; p.vy = p.vy * dr + p.rise * dt; p.vz *= dr;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      P[k * 3] = p.x; P[k * 3 + 1] = p.y; P[k * 3 + 2] = p.z;
+      const a = p.c0, b = p.c1;
+      Cc[k * 4] = a[0] + (b[0] - a[0]) * t; Cc[k * 4 + 1] = a[1] + (b[1] - a[1]) * t; Cc[k * 4 + 2] = a[2] + (b[2] - a[2]) * t;
+      Cc[k * 4 + 3] = p.a0 * (1 - t) * (p.fin ? Math.min(1, t / p.fin) : 1);
+      S[k] = p.s0 + (p.s1 - p.s0) * t;
+    }
+    const at = this.g.attributes; at.position.needsUpdate = at.col.needsUpdate = at.size.needsUpdate = true;
+  }
+}
+const fire = new PS(coarse ? 900 : 1400, true), smoke = new PS(coarse ? 600 : 900, false);
+const F0 = [1, .95, .65], F1 = [.9, .14, .02], SM0 = [.2, .18, .17], SM1 = [.5, .48, .46];
+const burst = (x, y, z, n, spd, big) => {
+  for (let i = 0; i < n; i++) {
+    const v = new R.Vector3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).normalize().multiplyScalar(spd * rnd(.3, 1));
+    fire.emit(x, y, z, v.x, v.y, v.z, rnd(.5, 1.1), big ? 4 : 2, big ? 14 : 6, F0, F1, 1, { drag: 2, rise: 6 });
+    if (i % 2) smoke.emit(x, y, z, v.x * .5, v.y * .5 + 3, v.z * .5, rnd(1.5, 3), 5, big ? 26 : 12, SM0, SM1, .55, { drag: 1.2, rise: 4, fin: .15 });
+  }
+};
+/* Laternen (leuchten nachts) */
+const lanterns = (() => {
+  for (const k of ['galata', 'sophia', 'blue', 'sulei', 'topkapi', 'kaserne', 'bazaar', 'tavern']) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, r = 30; const x = LM[k][0] + Math.cos(a) * r, z = LM[k][1] + Math.sin(a) * r; if (H(x, z) > 1) lanternPos.push(x, G(x, z) + 4, z); }
+  const n = lanternPos.length / 3, g = new R.BufferGeometry();
+  const cs = new Float32Array(n * 4), sz = new Float32Array(n).fill(5);
+  for (let i = 0; i < n; i++) cs.set([1, .72, .35, 0], i * 4);
+  g.setAttribute('position', new R.Float32BufferAttribute(lanternPos, 3)); g.setAttribute('col', new R.BufferAttribute(cs, 4)); g.setAttribute('size', new R.BufferAttribute(sz, 1));
+  const m = new R.ShaderMaterial({ uniforms: { scale: { value: 400 } }, vertexShader: PVS, fragmentShader: PFS, transparent: true, depthWrite: false, blending: R.AdditiveBlending });
+  const o = new R.Points(g, m); o.frustumCulled = false; o.layers.set(1); scene.add(o);
+  return { o, g, cs, n, m, set(a) { for (let i = 0; i < n; i++) cs[i * 4 + 3] = a; g.attributes.col.needsUpdate = true; } };
+})();
+
+/* ---------- Möwen ---------- */
+const gulls = [];
+{
+  const gg = new R.BufferGeometry();
+  gg.setAttribute('position', new R.Float32BufferAttribute([0, 0, 0, -1.2, .3, .3, 0, 0, .4, 0, 0, 0, 1.2, .3, .3, 0, 0, .4], 3)); gg.computeVertexNormals();
+  const gm = new R.MeshBasicMaterial({ color: 0x2a2a2a, side: R.DoubleSide });
+  for (let i = 0; i < 26; i++) { const m = new R.Mesh(gg, gm); m.layers.set(1); scene.add(m); gulls.push({ m, cx: rnd(100, 700), cz: rnd(-400, 600), r: rnd(20, 70), y: rnd(15, 45), a: rnd(0, 6), s: rnd(.4, .8) * (Math.random() < .5 ? 1 : -1) }); }
+}
+
+/* ---------- Tageszeit ---------- */
+const FOG_DAY = C(0xa9bfd4), FOG_SET = C(0xe0a070), FOG_NIGHT = C(0x0d1522);
+const setSky = dayT => {
+  const a = dayT * Math.PI * 2;
+  sunDir.set(Math.cos(a), Math.sin(a) * .95, .3).normalize();
+  sky.material.uniforms.sunPosition.value.copy(sunDir);
+  water.material.uniforms.sunDirection.value.copy(sunDir);
+  const y = sunDir.y, day = clamp(y * 4 + .35, 0, 1), night = clamp(-y * 5, 0, 1);
+  const fc = scene.fog.color;
+  if (y >= 0) fc.copy(FOG_SET).lerp(FOG_DAY, clamp(y * 3, 0, 1)); else fc.copy(FOG_SET).lerp(FOG_NIGHT, night);
+  sunL.intensity = day * 1.6 + .05;
+  sunL.color.setRGB(1, lerp(.62, .96, clamp(y * 3, 0, 1)), lerp(.38, .9, clamp(y * 3, 0, 1)));
+  hemi.intensity = .35 + day * .45;
+  hemi.color.setRGB(lerp(.45, 1, day), lerp(.55, 1, day), lerp(.85, 1, day));
+  renderer.toneMappingExposure = lerp(.8, 1.1, night);
+  stars.material.opacity = night;
+  lanterns.set(clamp(-y * 6 + .3, 0, 1));
+  water.material.uniforms.sunColor.value.setRGB(1, lerp(.7, .95, day), lerp(.5, .85, day)).multiplyScalar(1 - night * .9);
+  return { day, night };
+};
