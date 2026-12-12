@@ -283,7 +283,7 @@ const fireball = () => {
   if (dL() < 3) { toast('Feuerball ab Drachenstufe 3'); return; }
   if (S.dfire < 25) { toast('Zu wenig Feuer'); return; }
   S.dfire -= 25;
-  const p = dragon.head.localToWorld(new R.Vector3(0, -.2, -1.8));
+  const p = mouthPos(new R.Vector3());
   const m = new R.Mesh(geo.sph, M.glow); m.scale.setScalar(1.4); m.position.copy(p); m.layers.set(1); scene.add(m);
   balls.push({ m, v: dragon.fwd.clone().multiplyScalar(140).add(dragon.vel), life: 3 });
   sfx.boom(.6, 1500, .5);
@@ -461,6 +461,12 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 /* ---------- Hauptschleife ---------- */
 const tmp = new R.Vector3(), tmp2 = new R.Vector3(), mouth = new R.Vector3(), camT = new R.Vector3(), lookT = new R.Vector3();
+const mouthPos = (out, side = 0) => {
+  const d = dragon;
+  if (d.mouthAnchor) { d.mouthAnchor.getWorldPosition(out); if (side) out.add(tmp3.set(Math.cos(d.yaw), 0, -Math.sin(d.yaw)).multiplyScalar(side * .45 * d.size)); return out; }
+  return d.head.localToWorld(out.set(side * .45, side ? -.35 : -.2, side ? -.9 : -1.8));
+};
+const tmp3 = new R.Vector3();
 const qa = new R.Quaternion(), qe = new R.Euler(0, 0, 0, 'YXZ');
 let last = performance.now(), T = 0, saveT = 10, obsP = 0, obsTarget = null;
 
@@ -631,7 +637,7 @@ const updateFly = (dt, L) => {
   /* Feuer speien */
   if (firing) {
     d.g.updateMatrixWorld();
-    d.head.localToWorld(mouth.set(0, -.2, -1.8));
+    mouthPos(mouth);
     const n = coarse ? 5 : 7;
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd + rnd(0, 20);
@@ -693,7 +699,7 @@ const animateDragon = (dt, firing) => {
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
   d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5);
-  animateModel(dt, flying, gliding, firing);
+  const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing);
   const amp = (gliding ? .1 : .6) * (1 - d.fold), f = Math.sin(d.flap);
   d.g.position.copy(d.pos);
   if (flying) d.g.position.y -= f * .3 * d.size; else d.g.position.y += 1.5 * d.size;
@@ -707,7 +713,7 @@ const animateDragon = (dt, firing) => {
   d.head.rotation.y = flying ? 0 : Math.sin(T * .4) * .3;
   for (const l of d.legs) l.position.y = flying ? -.85 : -1.25;
   seated.visible = mode === 'fly' && S.cam === 'tp' || d.state === 'falling';
-  seated.position.set(0, 1.12 * d.size, .2 * d.size);
+  if (d.eye) seated.position.set(d.eye.x * d.size, d.eye.y * d.size - 1.05, d.eye.z * d.size); else seated.position.set(0, 1.12 * d.size, .2 * d.size);
   d.visible = d.state !== 'crashed';
   d.g.visible = d.state !== 'crashed';
   const gy = Math.max(H(d.pos.x, d.pos.z), 0);
@@ -844,7 +850,7 @@ const updateCamera = dt => {
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
     fpHands.visible = true;
     camera.updateMatrixWorld();
-    for (const [i, h, s] of [[0, handL, -1], [1, handR, 1]]) { h.getWorldPosition(tmp); d.head.localToWorld(tmp2.set(s * .45, -.35, -.9)); stretch(reins[i], tmp, tmp2); reins[i].visible = true; }
+    for (const [i, h, s] of [[0, handL, -1], [1, handR, 1]]) { h.getWorldPosition(tmp); mouthPos(tmp2, s); stretch(reins[i], tmp, tmp2); reins[i].visible = true; }
   } else {
     const back = 15 * d.size + 4;
     camT.set(d.pos.x + Math.sin(d.yaw + look.fpYaw) * back, d.pos.y + 5 * d.size + 1.5 - Math.sin(d.pitch) * 10, d.pos.z + Math.cos(d.yaw + look.fpYaw) * back);

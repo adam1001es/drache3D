@@ -98,7 +98,13 @@ const renderFrame = (focus, night) => {
    len: Länge im Spiel (Drachenkörper-Einheiten), rotY: Drehung, falls das Modell nicht nach vorn (-Z) schaut,
    mouth/eye: Lage von Maul und Reiter-Kamera, clips: Namen der Animationen (Teile des Namens genügen). */
 const MODELS = {
-  dragon: { url: 'assets/dragon.glb', len: 15, rotY: 0, y: 0, mouth: null, eye: null, clips: { fly: /fly|flap|flight/i, glide: /glide|soar|hover/i, idle: /idle|stand|rest|breath/i, fire: /fire|attack|roar/i } }
+  dragon: {
+    url: 'assets/dragon.glb', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], useClips: false,
+    bones: { wingL: 'bone_44', wingR: 'bone_56', neck: 'bone_1', head: 'tripoHead_2', mouth: 'bone_10',
+      legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
+      tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6'] },
+    clips: { fly: /fly|flap|flight/i, glide: /glide|soar|hover/i, idle: /idle|stand|rest|breath/i, fire: /fire|attack|roar/i }
+  }
 };
 const gltfLoader = new R.GLTFLoader();
 const loadModel = (key, done) => {
@@ -112,36 +118,58 @@ const fitModel = (o, m) => {
   o.rotation.y = m.rotY;
   o.updateMatrixWorld(true);
   const box = new R.Box3().setFromObject(o), size = box.getSize(new R.Vector3());
-  const s = m.len / Math.max(size.x, size.z, 1e-3);
-  o.scale.multiplyScalar(s);
+  o.scale.multiplyScalar(m.len / Math.max(size.x, size.z, 1e-3));
   o.updateMatrixWorld(true);
   const b2 = new R.Box3().setFromObject(o), c = b2.getCenter(new R.Vector3());
-  o.position.set(-c.x, -c.y + m.y, -c.z);
-  o.traverse(c2 => { if (c2.isMesh) { c2.castShadow = c2.receiveShadow = true; if (c2.material) c2.material.envMapIntensity = .8; } });
+  o.position.set(-c.x, -b2.min.y - m.ground, -c.z);
+  o.traverse(c2 => {
+    if (!c2.isMesh) return;
+    c2.castShadow = c2.receiveShadow = true; c2.frustumCulled = false;
+    if (c2.material) { c2.material.envMapIntensity = .6; if (c2.material.map) c2.material.map.anisotropy = 4; }
+  });
+};
+/* Knochen-Posen: Drehungen um Achsen im Modellraum (Modell schaut nach -X, linker Flügel auf +Z) */
+const rig = { bones: {}, rest: new Map(), model: null };
+const qA = new R.Quaternion(), qP = new R.Quaternion(), qM = new R.Quaternion(), vA = new R.Vector3();
+const turn = (name, x, y, z, a) => {
+  const b = rig.bones[name]; if (!b || !a) return;
+  b.parent.updateMatrixWorld(); b.parent.getWorldQuaternion(qP);
+  vA.set(x, y, z).applyQuaternion(qM).applyQuaternion(qP.invert()).normalize();
+  b.quaternion.premultiply(qA.setFromAxisAngle(vA, a));
+  b.updateMatrixWorld(true);
 };
 loadModel('dragon', (g, m) => {
   const o = g.scene; fitModel(o, m);
   dragon.body.traverse(c => { if (c.isMesh) c.visible = false; });
-  dragon.body.add(o); dragon.model = o;
-  if (m.mouth) dragon.head.position.set(...m.mouth);
+  dragon.body.add(o); dragon.model = rig.model = o;
+  o.traverse(c => { if (c.isBone) { rig.bones[c.name] = c; rig.rest.set(c, c.quaternion.clone()); } });
+  const mb = rig.bones[m.bones.mouth];
+  if (mb) { dragon.mouthAnchor = new R.Object3D(); mb.add(dragon.mouthAnchor); }
   if (m.eye) dragon.eye = new R.Vector3(...m.eye);
-  if (g.animations.length) {
+  if (m.useClips && g.animations.length) {
     dragon.mixer = new R.AnimationMixer(o); dragon.actions = {};
     for (const [k, re] of Object.entries(m.clips)) { const clip = g.animations.find(a => re.test(a.name)); if (clip) dragon.actions[k] = dragon.mixer.clipAction(clip); }
     if (!dragon.actions.fly) dragon.actions.fly = dragon.mixer.clipAction(g.animations[0]);
   }
-  log && log('Dein eigenes Drachenmodell ist geladen.');
+  if (typeof log === 'function' && mode !== 'menu') log('Dein eigener Drache ist da.');
 });
-const animateModel = (dt, flying, gliding, firing) => {
-  const d = dragon;
-  if (!d.mixer) return false;
-  const a = d.actions, want = firing && a.fire ? 'fire' : !flying ? (a.idle ? 'idle' : 'fly') : gliding && a.glide ? 'glide' : 'fly';
-  if (d.curAct !== want) {
-    const next = a[want], prev = d.curAct && a[d.curAct];
-    next.reset().play(); if (prev) prev.crossFadeTo(next, .4, false);
-    d.curAct = want;
-  }
-  d.mixer.update(dt);
+const poseModel = (dt, fly, glide, firing) => {
+  const d = dragon, B = MODELS.dragon.bones;
+  if (!rig.model) return false;
+  if (d.mixer) { d.mixer.update(dt); return true; }
+  for (const [b, q] of rig.rest) b.quaternion.copy(q);
+  rig.model.updateMatrixWorld(true);
+  rig.model.getWorldQuaternion(qM);
+  const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly;
+  const spread = fly * 1.2 + flap;
+  turn(B.wingL, 1, 0, 0, -spread); turn(B.wingR, 1, 0, 0, spread);
+  turn(B.wingL, 0, 1, 0, fly * .25); turn(B.wingR, 0, 1, 0, -fly * .25);
+  const breathe = Math.sin(T * 1.3) * .04;
+  turn(B.neck, 0, 0, 1, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0));
+  turn(B.head, 0, 0, 1, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08);
+  turn(B.head, 0, 1, 0, (1 - fly) * Math.sin(T * .35) * .3);
+  for (const l of B.legs) turn(l, 0, 0, 1, fly * 1.0);
+  B.tail.forEach((t, i) => { turn(t, 0, 1, 0, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, 0, 0, 1, fly * -.06); });
   return true;
 };
 applyQuality(quality);
