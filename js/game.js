@@ -65,14 +65,19 @@ const hasSave = () => { try { return !!localStorage.getItem(SAVE); } catch (e) {
 const ui = {};
 for (const id of ['hud', 'menu', 'bCont', 'bNew', 'dl', 'bhp', 'bst', 'bfi', 'bxp', 'rl', 'rxp', 'gold', 'city', 'erab', 'eran', 'alarmb', 'clock', 'found', 'susp', 'suspb', 'suspl', 'hint', 'prog', 'progb', 'toast', 'log', 'mini', 'dlg', 'dlgT', 'dlgX', 'dlgB', 'bigmap', 'bigc', 'tlist', 'msg', 'msgT', 'msgX', 'msgB', 'pause', 'tbtns', 'hurt', 'sys', 'keyl', 'cross']) ui[id] = $(id);
 let toastT = 0;
-const toast = (t, d = 2.2) => { ui.toast.textContent = t; ui.toast.classList.add('on'); toastT = d; };
+const MO = () => typeof Motion !== 'undefined' && Motion.ok ? Motion : null;
+const toast = (t, d = 2.2) => { if (MO() && MO().toast(ui.toast, t, d)) { toastT = 0; return; } ui.toast.textContent = t; ui.toast.classList.add('on'); toastT = d; };
 const log = t => {
   const e = document.createElement('div'); e.textContent = t; ui.log.prepend(e);
   while (ui.log.children.length > 5) ui.log.lastChild.remove();
   setTimeout(() => e.classList.add('old'), 9000);
 };
 const bar = (el, f) => { el.style.transform = `scaleX(${clamp(f, 0, 1)})`; };
-const show = (el, on) => { el.hidden = !on; };
+const show = (el, on) => {
+  const was = el.hidden; el.hidden = !on;
+  const m = MO(); if (!m || !on || !was) return;
+  if (el === ui.menu) m.menuIntro(); else if (el === ui.hud) m.hudIntro(); else m.screen(el, true);
+};
 
 let dlgOpen = null;
 const dialog = (title, text, opts, who) => {
@@ -160,7 +165,7 @@ if (coarse) document.documentElement.classList.add('coarse');
   const lend = e => { if (e.pointerId === lid) { lid = null; look.drag = false; } };
   lk.addEventListener('pointerup', lend); lk.addEventListener('pointercancel', lend);
 }
-let runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true, sysOpen = false;
+let popKey = '', runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true, sysOpen = false;
 const IC = {
   fire: '<path d="M12 2.5c.8 3.6 5.5 5.6 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.8 1.6-4.3 2.2-6.6 1.6 1.1 2.6 2.8 2.6 4.7 1.2-2.3 1.4-5.4.7-8.9z"/>',
   loop: '<path d="M12 20a7 7 0 1 1 6.5-4.4M18.5 15.6l.3-3.6M18.5 15.6l-3.5-.6"/>',
@@ -198,6 +203,7 @@ const buildButtons = () => {
       } else el.onpointerdown = e => { e.stopPropagation(); onPress(b[3]); };
       ui.tbtns.append(el);
     }
+    const pk = mode + L; if (pk !== popKey) { popKey = pk; if (MO()) MO().pop('#tbtns .tb'); }
   }
   const ctx = mode === 'foot' && ui.tbtns.querySelector('.p0');
   if (ctx) ctx.classList.toggle('dim', !ctxOk);
@@ -211,6 +217,7 @@ const buildButtons = () => {
       const el = document.createElement('div'); el.className = 'ib' + (b[2] === 'menu' ? ' menu' + (sysOpen ? ' on' : '') : ''); el.innerHTML = svg(sysOpen && b[2] === 'menu' ? 'close' : b[0]); el.title = b[1];
       el.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); sysOpen = b[2] === 'menu' ? !sysOpen : false; if (b[2] !== 'menu') onPress(b[2]); buildButtons(); }; ui.sys.append(el);
     }
+    if (sysOpen && MO()) MO().sysOpen([...ui.sys.children].slice(1));
     /* Tastenleiste für Laptop/PC */
     const kl = mode === 'fly'
       ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['G / H', 'Looping / Rolle'], ['loslassen', 'Schweben'], ['E', 'Landen'], ['V', 'Kamera'], ['M', 'Karte']]
@@ -258,6 +265,7 @@ const reveal = (t, weak, how) => {
   if (nw) { log(`${how}: ${t.name}${weak ? ` – Schwachstelle: ${t.d.weak}` : ''}`); toast(weak ? `Schwachstelle entdeckt` : `Entdeckt: ${t.name}`, 1.8); }
 };
 const hurtDragon = dmg => {
+  if (MO()) MO().flash(ui.bhp);
   if (mode !== 'fly') return;
   S.dhp -= dmg * (1 - D.armor); shake = Math.max(shake, .5); hurtFlash = .4;
   sfx.boom(.5, 900, .35);
