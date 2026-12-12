@@ -99,7 +99,7 @@ const renderFrame = (focus, night) => {
    mouth/eye: Lage von Maul und Reiter-Kamera, clips: Namen der Animationen (Teile des Namens genügen). */
 const MODELS = {
   dragon: {
-    url: 'assets/dragon.glb', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], useClips: false,
+    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], useClips: false,
     bones: { wingL: 'bone_44', wingR: 'bone_56', neck: 'bone_1', head: 'tripoHead_2', mouth: 'bone_10',
       legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
       tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6'] },
