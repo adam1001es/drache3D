@@ -101,7 +101,7 @@ const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 const MODELS = {
   /* Baby-Drache (Stufe 1–3): schaut nach -X, linker Flügel auf +Z, Nicken um Z */
   dragon: {
-    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], seat: [0, 4.9, -0.6], walk: /walk/i,
+    url: 'assets/dragon', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], seat: [0, 4.9, -0.6], walk: /walk/i,
     mouth: 'bone_10', pitch: Z,
     // [Knochen, Achse, Winkel beim Fliegen, Anteil Flügelschlag]
     wings: [['bone_44', X, -1.2, -1], ['bone_56', X, 1.2, 1], ['bone_44', Y, .25, 0], ['bone_56', Y, -.25, 0]],
@@ -111,7 +111,7 @@ const MODELS = {
   },
   /* Erwachsener Drache (ab Stufe 4): schaut nach +Z, Nicken um X */
   dragonAdult: {
-    url: 'assets/dragon_adult.json', len: 22, rotY: Math.PI, ground: 1.55, eye: [0, 10.5, 1.8], seat: [0, 7.6, -1.7], walk: /walk/i,
+    url: 'assets/dragon_adult', len: 22, rotY: Math.PI, ground: 1.55, eye: [0, 10.5, 1.8], seat: [0, 7.6, -1.7], walk: /walk/i,
     mouth: 'tripoHead_6', pitch: X,
     wings: [['bone_38', Z, .3, 1], ['bone_49', Z, -.3, -1], ['bone_39', Z, -1.0, 0], ['bone_50', Z, 1.0, 0]],
     neck: 'tripoHead_0', head: 'tripoHead_4',
@@ -121,13 +121,26 @@ const MODELS = {
 };
 const ADULT_LEVEL = 4;
 const gltfLoader = new R.GLTFLoader();
-const loadModel = (key, done) => {
-  const m = MODELS[key];
-  fetch(m.url, { method: 'HEAD' }).then(r => {
-    if (!r.ok) return;
-    gltfLoader.load(m.url, g => done(g, m), undefined, e => console.warn('Modell konnte nicht geladen werden:', m.url, e));
-  }).catch(() => {});
+if (window.MeshoptDecoder) gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+/* Lädt ein Modell: zuerst die Original-.glb (klein, z. B. auf GitHub Pages), sonst die .json-Fassung
+   (glTF mit eingebetteten Daten, für Hosts ohne .glb). Fortschritt pro Datei in modelProgress. */
+const modelProgress = {}, modelCache = {};
+const loadModelFile = base => modelCache[base] || (modelCache[base] = new Promise((res, rej) => {
+  const prog = modelProgress[base] = { l: 0, t: 0, done: false };
+  const onProg = e => { if (e && e.total) { prog.l = e.loaded; prog.t = e.total; } };
+  const ok = g => { prog.done = true; res(g); };
+  gltfLoader.load(base + '.glb', ok, onProg, () => {
+    prog.l = prog.t = 0;
+    gltfLoader.load(base + '.json', ok, onProg, e => { prog.done = true; console.warn('Modell konnte nicht geladen werden:', base, e); rej(e); });
+  });
+}));
+/* 0…1 für eine Liste von Modellen (Dateien ohne Größenangabe zählen erst, wenn sie fertig sind) */
+const modelsReady = bases => {
+  let sum = 0;
+  for (const b of bases) { const p = modelProgress[b]; sum += !p ? 0 : p.done ? 1 : p.t ? Math.min(.99, p.l / p.t) : 0; }
+  return bases.length ? sum / bases.length : 1;
 };
+const loadModel = (key, done) => loadModelFile(MODELS[key].url).then(g => done(g, MODELS[key]));
 const fitModel = (o, m) => {
   o.rotation.y = m.rotY;
   o.updateMatrixWorld(true);
@@ -162,9 +175,9 @@ const useRig = (key, announce) => {
   if (announce && old && typeof grownUp === 'function') grownUp();
 };
 const loadRig = key => {
-  if (rigs[key]) return;
+  if (rigs[key]) return rigs[key].p;
   const r = rigs[key] = { bones: {}, rest: new Map(), model: null, cfg: MODELS[key] };
-  loadModel(key, (g, m) => {
+  return r.p = loadModel(key, (g, m) => {
     const o = g.scene; fitModel(o, m); o.visible = false;
     o.traverse(c => { c.userData.model = true; });
     dragon.body.add(o); r.model = o;
@@ -178,7 +191,7 @@ const loadRig = key => {
     }
     if (rigWant === key) useRig(key, !!rig);
     else if (!rig && key === 'dragon') useRig(key, false);
-  });
+  }).catch(() => {});
 };
 /* Wachstum: ab ADULT_LEVEL wird aus dem Baby der erwachsene Drache */
 const setDragonStage = L => {
@@ -187,20 +200,17 @@ const setDragonStage = L => {
   rigWant = want; loadRig(want); useRig(want, true);
   if (typeof loadRide === 'function') loadRide(want);
 };
-loadRig('dragon');
 /* Sattel-Ansicht: eigenes Nahmodell (Hals, Sattel, Flügelansätze) nur in der Reiter-Perspektive.
    Kopf zeigt im Modell nach -X, Flügel auf ±Z. pos: Mitte des Modells relativ zum Drachenkörper, tilt: Neigung nach vorn. */
 const RIDES = {
-  dragon: { url: 'assets/ride_baby.json', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17 },
-  dragonAdult: { url: 'assets/ride_adult.json', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17 }
+  dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17 },
+  dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17 }
 };
 const rides = {}, rideFlap = { value: 0 };
 const loadRide = key => {
-  if (rides[key]) return;
+  if (rides[key]) return rides[key].p;
   const r = rides[key] = { g: null }, m = RIDES[key];
-  fetch(m.url, { method: 'HEAD' }).then(res => {
-    if (!res.ok) return;
-    gltfLoader.load(m.url, gl => {
+  return r.p = loadModelFile(m.url).then(gl => {
       const o = gl.scene, g = new R.Group();
       o.rotation.y = -Math.PI / 2; o.updateMatrixWorld(true);
       const box = new R.Box3().setFromObject(o), size = box.getSize(new R.Vector3());
@@ -223,11 +233,9 @@ const loadRide = key => {
         };
       });
       dragon.body.add(g); r.g = g;
-    }, undefined, e => console.warn('Sattel-Modell konnte nicht geladen werden:', m.url, e));
   }).catch(() => {});
 };
 /* true, wenn die Sattel-Ansicht gezeigt wird (dann ist der ganze Drache ausgeblendet) */
-loadRide('dragon');
 const rideView = on => {
   const key = rig === rigs.dragonAdult ? 'dragonAdult' : 'dragon';
   if (on) loadRide(key);
@@ -256,7 +264,7 @@ const poseModel = (dt, fly, glide, firing, walk = 0) => {
   return true;
 };
 /* Spielfigur zu Fuß: Heldin (f) oder Held (m), eigene Modelle mit Animationen (idle, walk, look_around, cheer, angry_03) */
-const HEROES = { f: 'assets/rider.json', m: 'assets/rider_m.json' };
+const HEROES = { f: 'assets/rider', m: 'assets/rider_m' };
 const RIDER = { height: 1.8, rotY: Math.PI };
 const heroes = {};
 let riderRig = { model: null };
@@ -271,11 +279,13 @@ const showHero = key => {
 let heroWant = 'f';
 const setHero = key => {
   heroWant = key = HEROES[key] ? key : 'f';
-  if (heroes[key]) { showHero(key); return; }
+  if (heroes[key]) { showHero(key); return heroes[key].p; }
+  return loadHero(key).then(() => { if (heroWant === key) showHero(key); });
+};
+const loadHero = key => {
+  if (heroes[key]) return heroes[key].p;
   const h = heroes[key] = { model: null, mixer: null, acts: {}, cur: null, head: null };
-  fetch(HEROES[key], { method: 'HEAD' }).then(res => {
-    if (!res.ok) return;
-    gltfLoader.load(HEROES[key], g => {
+  return h.p = loadModelFile(HEROES[key]).then(g => {
       const o = g.scene;
       o.rotation.y = RIDER.rotY; o.updateMatrixWorld(true);
       const box = new R.Box3().setFromObject(o);
@@ -297,8 +307,6 @@ const setHero = key => {
       for (const clip of g.animations) h.acts[clip.name] = h.mixer.clipAction(clip);
       h.idle = h.acts.idle ? 'idle' : h.acts.look_around ? 'look_around' : Object.keys(h.acts)[0];
       if (h.idle) { h.cur = h.acts[h.idle]; h.cur.play(); }
-      if (heroWant === key) showHero(key);
-    }, undefined, e => console.warn('Spielfigur konnte nicht geladen werden:', HEROES[key], e));
   }).catch(() => {});
 };
 const riderPlay = (name, fade = .25) => {
@@ -368,5 +376,10 @@ const riderPose = (dt, speed) => {
   }
   return true;
 };
+/* Keine Bauklotz-Platzhalter: Drache, Figur, Sattel-Reiter und Hände bleiben unsichtbar, bis die 3D-Modelle da sind */
+dragon.body.traverse(c => { if (c.isMesh && !c.userData.model) c.visible = false; });
+rider.g.children.forEach(c => { if (c !== rider.fez) c.visible = false; });
+seated.children.forEach(c => { c.visible = false; });
+fpHands.visible = false;
 applyQuality(quality);
 updateEnv(true);

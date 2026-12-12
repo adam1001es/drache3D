@@ -463,9 +463,31 @@ heroRow.innerHTML = '<button data-h="f">Als Heldin</button><button data-h="m">Al
 menuRow.after(heroRow);
 heroRow.onclick = e => {
   const h = e.target.dataset && e.target.dataset.h; if (h === undefined) return;
-  heroRow.hidden = true; menuRow.hidden = false;
-  if (h) { newHero = h; startGame(false); }
+  if (!h) { heroRow.hidden = true; menuRow.hidden = false; return; }
+  newHero = h;
+  // Figur erst starten, wenn ihr 3D-Modell geladen ist
+  const btn = e.target, txt = btn.textContent; btn.textContent = 'Lädt …'; heroRow.style.pointerEvents = 'none';
+  loadHero(h).then(() => {
+    btn.textContent = txt; heroRow.style.pointerEvents = ''; heroRow.hidden = true; menuRow.hidden = false;
+    startGame(false);
+  });
 };
+/* Vorladen: Das Menü wartet auf die Modelle, die beim Start gebraucht werden; der Rest lädt danach im Hintergrund */
+(() => {
+  let sv = null; try { sv = JSON.parse(localStorage.getItem(SAVE)); } catch (e) {}
+  const hero = sv && sv.hero === 'm' ? 'm' : 'f', adult = !!sv && lvl(sv.dxp || 0, 80) >= ADULT_LEVEL;
+  const need = [MODELS.dragon.url, RIDES.dragon.url, HEROES[hero]];
+  const jobs = [loadRig('dragon'), loadRide('dragon'), loadHero(hero)];
+  if (adult) { need.push(MODELS.dragonAdult.url, RIDES.dragonAdult.url); jobs.push(loadRig('dragonAdult'), loadRide('dragonAdult')); }
+  const st = document.createElement('p'); st.className = 'small'; st.id = 'loadst';
+  menuRow.before(st);
+  const btns = [ui.bCont, ui.bNew]; btns.forEach(b => { b.disabled = true; });
+  const tick = setInterval(() => { st.textContent = `3D-Modelle werden geladen … ${Math.round(modelsReady(need) * 100)} %`; }, 200);
+  Promise.all(jobs).then(() => {
+    clearInterval(tick); st.remove(); btns.forEach(b => { b.disabled = false; });
+    loadHero(hero === 'f' ? 'm' : 'f'); loadRig('dragonAdult'); loadRide('dragonAdult');
+  });
+})();
 ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
 if (hasSave()) ui.bCont.hidden = false;
 const togglePause = () => {
@@ -891,9 +913,8 @@ const updateCamera = dt => {
     qe.set(d.pitch * .85 - .14 + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
     qa.setFromEuler(qe);
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
-    fpHands.visible = true;
     camera.updateMatrixWorld();
-    if (rideView(true)) fpHands.visible = false; else for (const [i, h, s] of [[0, handL, -1], [1, handR, 1]]) { h.getWorldPosition(tmp); mouthPos(tmp2, s); stretch(reins[i], tmp, tmp2); reins[i].visible = true; }
+    rideView(true);
   } else {
     rideView(false);
     const back = 15 * d.size + 4;

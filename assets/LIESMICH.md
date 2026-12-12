@@ -22,3 +22,8 @@ weil der Three.js-Loader ohne Zusatz-Decoder keine meshopt-Daten liest.
 ## Spielfigur
 `rider.json` (Heldin, aus `rider.glb`) und `rider_m.json` (Held, aus `rider_m.glb`): Spielfigur zu Fuß, bei „Neues Spiel“ wählbar, mit den Animationen walk, look_around, cheer, angry_03.
 Einstellungen in `HEROES` und `RIDER` (`js/gfx.js`).
+
+## Laden
+Das Spiel lädt zuerst die `.glb` (Original, klein; meshopt-komprimierte Dateien entpackt `lib/meshopt_decoder.js`).
+Gibt es keine `.glb` (z. B. im Claude-Artifact), nimmt es die `.json`-Fassung. Das Menü wartet, bis Drache,
+Sattel-Ansicht und Spielfigur geladen sind; es gibt keine Bauklotz-Platzhalter mehr.
