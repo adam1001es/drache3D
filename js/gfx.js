@@ -103,6 +103,7 @@ const MODELS = {
     bones: { wingL: 'bone_44', wingR: 'bone_56', neck: 'bone_1', head: 'tripoHead_2', mouth: 'bone_10',
       legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
       tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6'] },
+    walk: /walk/i,
     clips: { fly: /fly|flap|flight/i, glide: /glide|soar|hover/i, idle: /idle|stand|rest|breath/i, fire: /fire|attack|roar/i }
   }
 };
@@ -146,6 +147,11 @@ loadModel('dragon', (g, m) => {
   const mb = rig.bones[m.bones.mouth];
   if (mb) { dragon.mouthAnchor = new R.Object3D(); mb.add(dragon.mouthAnchor); }
   if (m.eye) dragon.eye = new R.Vector3(...m.eye);
+  const wc = m.walk && g.animations.find(c => m.walk.test(c.name));
+  if (wc) {
+    const clip = new R.AnimationClip('walk', wc.duration, wc.tracks.filter(t => t.name.endsWith('.quaternion')));
+    rig.mixer = new R.AnimationMixer(o); rig.walk = rig.mixer.clipAction(clip); rig.walk.play();
+  }
   if (m.useClips && g.animations.length) {
     dragon.mixer = new R.AnimationMixer(o); dragon.actions = {};
     for (const [k, re] of Object.entries(m.clips)) { const clip = g.animations.find(a => re.test(a.name)); if (clip) dragon.actions[k] = dragon.mixer.clipAction(clip); }
@@ -153,11 +159,12 @@ loadModel('dragon', (g, m) => {
   }
   if (typeof log === 'function' && mode !== 'menu') log('Dein eigener Drache ist da.');
 });
-const poseModel = (dt, fly, glide, firing) => {
+const poseModel = (dt, fly, glide, firing, walk = 0) => {
   const d = dragon, B = MODELS.dragon.bones;
   if (!rig.model) return false;
   if (d.mixer) { d.mixer.update(dt); return true; }
   for (const [b, q] of rig.rest) b.quaternion.copy(q);
+  if (rig.walk && walk > .05 && fly < .5) { rig.walk.setEffectiveWeight(Math.min(1, walk)); rig.mixer.update(dt * clamp(walk, .6, 1.6)); }
   rig.model.updateMatrixWorld(true);
   rig.model.getWorldQuaternion(qM);
   const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly;

@@ -663,6 +663,18 @@ const dragonAI = dt => {
     S.dfire = Math.min(D.fire, S.dfire + dt * 6);
     if (S.wounded > 0) S.wounded -= dt * (lair ? 2 : 1);
     d.speed = 0; d.vel.set(0, 0, 0);
+    // Zu Fuß folgt der Drache seinem Reiter (nicht in die Stadt, nicht ins Wasser)
+    d.walk = 0;
+    if (mode === 'foot') {
+      const dx = rider.pos.x - d.pos.x, dz = rider.pos.z - d.pos.z, dist = Math.hypot(dx, dz);
+      if (dist > 14 && dist < 90 && cityD(rider.pos.x, rider.pos.z) < .15) {
+        const want = Math.atan2(-dx, -dz); let w = want - d.yaw; w = Math.atan2(Math.sin(w), Math.cos(w));
+        d.yaw += clamp(w, -1.5 * dt, 1.5 * dt);
+        const sp = clamp((dist - 12) * .4, 2, 7) * d.size * (Math.abs(w) > 1 ? .4 : 1);
+        const nx = d.pos.x - Math.sin(d.yaw) * sp * dt, nz = d.pos.z - Math.cos(d.yaw) * sp * dt;
+        if (H(nx, nz) > 1) { d.pos.x = nx; d.pos.z = nz; d.pos.y = G(nx, nz); d.walk = sp / (4 * d.size); }
+      }
+    }
   } else if (d.state === 'coming') {
     const p = rider.pos, dx = p.x - d.pos.x, dz = p.z - d.pos.z, hd = Math.hypot(dx, dz);
     const want = Math.atan2(-dx, -dz); let w = want - d.yaw; w = Math.atan2(Math.sin(w), Math.cos(w));
@@ -699,7 +711,7 @@ const animateDragon = (dt, firing) => {
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
   d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5);
-  const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing);
+  const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing, d.state === 'landed' ? d.walk || 0 : 0);
   const amp = (gliding ? .1 : .6) * (1 - d.fold), f = Math.sin(d.flap);
   d.g.position.copy(d.pos);
   if (flying) d.g.position.y -= f * .3 * d.size; else d.g.position.y += 1.5 * d.size;
