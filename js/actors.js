@@ -225,6 +225,15 @@ const buildTarget = d => {
     for (const [px, pz, r, h] of [[-24, 0, 10, 34], [20, -14, 11, 36], [14, 22, 8, 30]]) { P(geo.cyl8, M.stone2, px, -4, pz, r, h, r); P(geo.cone8, M.lead, px, h - 4, pz, r + 1, 9, r + 1); addBox(x + px, z + pz, r, r, h); }
     for (const [ax, az, bx2, bz] of [[-24, 0, 20, -14], [20, -14, 14, 22], [14, 22, -24, 0]]) { const w = Math.hypot(bx2 - ax, bz - az); const m = P(geo.boxB, M.stone, (ax + bx2) / 2, -4, (az + bz) / 2, w, 18, 3); m.rotation.y = -Math.atan2(bz - az, bx2 - ax); }
   }
+  /* Feindliche Stützpunkte tragen die Farbe des Ordens: dunkles Violett mit roten Bannern, nicht zu verwechseln mit der übrigen Stadt */
+  const ORDER = new R.Color(0x2c1f3d);
+  g.traverse(n => { if (n.isMesh && n.material !== M.glow) { n.material = n.material.clone(); n.material.color.lerp(ORDER, .9); if (n.material.emissive) n.material.emissive.setHex(0x14081e); } });
+  const bm = new R.MeshStandardMaterial({ color: 0xc8191a, emissive: 0x5a0808, roughness: .8, side: R.DoubleSide });
+  for (let k = 0; k < 2; k++) {
+    const a = k * Math.PI + .6, rr = d.r * .8, px = Math.cos(a) * rr, pz = Math.sin(a) * rr, ph = d.h + 6;
+    part(g, geo.cyl8, M.dark, px, b - 2, pz, .45, ph + 4, .45);
+    part(g, geo.box, bm, px + 3.4, b + ph - 2, pz, 6.6, 9, .15);
+  }
   scene.add(g);
   const t = { d, id: d.id, name: d.name, x, z, base: b, g, hp: d.hp, max: d.hp, revealed: false, weak: false, dead: false, sink: 0, burn: 0, guns: [] };
   targets.push(t);

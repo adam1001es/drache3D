@@ -250,7 +250,7 @@ const mosque = (x, z, w, domeR, mins, col) => {
   const m = w * .5 + 5;
   const spots = [[m, m], [-m, m], [m, -m], [-m, -m], [m * 1.6, m * .2], [-m * 1.6, m * .2]];
   for (let i = 0; i < mins; i++) minaret(g, spots[i][0], spots[i][1], domeR * 3.2, b);
-  scene.add(g); addBox(x, z, w / 2, w / 2, domeR * 2.4);
+  scene.add(g); addBox(x, z, w / 2, w / 2, domeR * 2.4).holy = true;
   return g;
 };
 mosque(...LM.sophia, 58, 17, 4, M.pink);

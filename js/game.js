@@ -36,7 +36,7 @@ const sfx = {
 const SAVE = 'drache3d-istanbul-v1';
 const lvl = (xp, base) => { let L = 1; while (L < 10 && xp >= base * L * (L + 1) / 2) L++; return L; };
 const lvlFrac = (xp, base) => { const L = lvl(xp, base); if (L >= 10) return 1; const a = base * (L - 1) * L / 2, b = base * L * (L + 1) / 2; return (xp - a) / (b - a); };
-const dStats = L => ({ hp: 60 + L * 22, st: 55 + L * 16, fire: 35 + L * 9, speed: 30 + L * 3.2, fireSpd: 52 + L * 7, fireDmg: .3 + L * .1, size: .6 + L * .07, armor: L >= 5 ? .3 : 0 });
+const dStats = L => ({ hp: 90 + L * 30, st: 75 + L * 20, fire: 60 + L * 14, speed: 34 + L * 3.5, fireSpd: 64 + L * 8, fireDmg: .6 + L * .15, size: .6 + L * .07, armor: L >= 5 ? .3 : 0 });
 const fresh = () => ({
   gold: 40, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
   era: 1, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
@@ -381,6 +381,7 @@ const explode = (p, r, dmg) => {
   for (const t of targets) if (!t.dead && Math.hypot(p.x - t.x, p.z - t.z) < r + t.d.r && p.y < t.base + t.d.h + r) damageTarget(t, dmg);
   for (const t of targets) for (const g of t.guns) if (!g.dead && Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) < r) killGun(g);
   for (const s of ships) if (!s.dead && Math.hypot(p.x - s.x, p.z - s.z) < r + 8) damageShip(s, dmg);
+  for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, q = houseAt(p.x + Math.cos(a) * r * .6 * (k % 2 + .5), p.z + Math.sin(a) * r * .6 * (k % 2 + .5)); if (q && !q.house.dead) igniteHouse(q.house); }
 };
 const damageTarget = (t, dmg) => {
   if (t.dead) return;
@@ -757,7 +758,7 @@ const updateFly = (dt, L) => {
   if (S.dfire < 1) fireLock = true; else if (S.dfire > 10) fireLock = false;
   const firing = keys.Space && !fireLock;
   S.dst = clamp(S.dst - dt * (.9 + Math.max(0, d.pitch) * 3 + (boost ? 6 : 0)), 0, D.st);
-  S.dfire = clamp(S.dfire + dt * (firing ? -12 : 7), 0, D.fire);
+  S.dfire = clamp(S.dfire + dt * (firing ? -10 : 11), 0, D.fire);
   /* Nah am Boden oder an einem Dach: ohne Turbo und ohne Hochziehen bremst er sanft ab, je tiefer desto langsamer */
   const clear = 2.2 * D.size;
   const sH0 = surfaceH(d.pos.x, d.pos.z), hgt0 = d.pos.y - sH0, landable = sH0 > .8;
@@ -825,12 +826,12 @@ const updateFly = (dt, L) => {
   if (firing) {
     d.g.updateMatrixWorld();
     mouthPos(mouth);
-    const n = coarse ? 5 : 7;
+    const n = coarse ? 7 : 9;
     const fp = d.pitch - d.aim, fdx = -Math.sin(d.yaw) * Math.cos(fp), fdy = Math.sin(fp), fdz = -Math.cos(d.yaw) * Math.cos(fp);
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd + rnd(0, 20);
       const vx = fdx * s + d.vel.x + rnd(-6, 6), vy = fdy * s + d.vel.y + rnd(-6, 6), vz = fdz * s + d.vel.z + rnd(-6, 6), o = rnd(0, .03);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.5, .75), .8 * D.size, rnd(7, 11) * D.size, F0, F1, 1, { drag: 1.6, rise: 9, dmg: 1 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.55, .8), 1 * D.size, rnd(9, 14) * D.size, F0, F1, 1, { drag: 1.5, rise: 9, dmg: 1 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
@@ -955,25 +956,41 @@ const updateNPCs = dt => {
 };
 
 /* ---------- Häuser in Brand stecken ---------- */
-const burning = [], hM = new R.Matrix4(), hP = new R.Vector3(), hQ = new R.Quaternion(), hS = new R.Vector3(), CHAR = new R.Color(0x2b2420);
+const tmpC = new R.Color(), burning = [], hM = new R.Matrix4(), hP = new R.Vector3(), hQ = new R.Quaternion(), hS = new R.Vector3(), CHAR = new R.Color(0x2b2420);
 const heatHouse = h => {
   h.heat = Math.max(0, h.heat - (T - (h.hT || 0)) * 4) + 1; h.hT = T;
   if (h.heat > 14) igniteHouse(h);
 };
+const SOOT = new R.Color(0x5a4a40), charred = [], scorched = [];
+const keepOrig = h => {
+  if (h.orig) return;
+  const c = new R.Color(); cityWalls.getColorAt(h.i, c);
+  const mw = new R.Matrix4(), mr = new R.Matrix4(); cityWalls.getMatrixAt(h.i, mw); cityRoofs.getMatrixAt(h.i, mr);
+  h.orig = { c, mw, mr };
+};
+/* Mauern, Türme, Hort usw.: brennen eine Weile und rußen, gehen aber nicht kaputt */
+const scorchBox = (b, pt) => {
+  b.heat = Math.max(0, (b.heat || 0) - (T - (b.hT || 0)) * 4) + 1; b.hT = T;
+  if (b.heat > 10 && !(b.sc > 0) && scorched.length < 12) { b.sc = 9; b.px = pt.x; b.pz = pt.z; b.py = pt.y; scorched.push(b); }
+};
+const restoreHouse = h => {
+  if (!h.orig) return;
+  cityWalls.setMatrixAt(h.i, h.orig.mw); cityRoofs.setMatrixAt(h.i, h.orig.mr); cityWalls.setColorAt(h.i, h.orig.c);
+  h.dead = false; h.burn = 0; h.heat = 0; h.box.h = h.h; h.sooty = false;
+  cityWalls.instanceMatrix.needsUpdate = cityRoofs.instanceMatrix.needsUpdate = true; cityWalls.instanceColor.needsUpdate = true;
+  const k = S.burnt.indexOf(h.i); if (k >= 0) S.burnt.splice(k, 1);
+};
 const igniteHouse = (h, quiet) => {
   if (h.burn > 0 || h.dead || burning.length >= 40) return;
   h.burn = .001; burning.push(h);
+  keepOrig(h); if (!h.sooty) { h.sooty = true; tmpC.copy(h.orig.c).lerp(SOOT, .55); cityWalls.setColorAt(h.i, tmpC); cityWalls.instanceColor.needsUpdate = true; }
   if (quiet) return;
   addXP('d', 1.5); S.alarm = clamp(S.alarm + .5, 0, 100);
   if (!S.fireLog) { S.fireLog = true; log('Die Häuser brennen! In der Stadt bricht Panik aus.'); }
 };
 const charHouse = (h, silent) => {
-  if (!h.orig) {
-    const c = new R.Color(); cityWalls.getColorAt(h.i, c);
-    const mw = new R.Matrix4(), mr = new R.Matrix4(); cityWalls.getMatrixAt(h.i, mw); cityRoofs.getMatrixAt(h.i, mr);
-    h.orig = { c, mw, mr };
-  }
-  h.dead = true; h.burn = 0; h.heat = 0; h.box.h = h.h * .55;
+  keepOrig(h);
+  h.dead = true; h.rb = rnd(150, 300); if (!charred.includes(h)) charred.push(h); h.burn = 0; h.heat = 0; h.box.h = h.h * .55;
   h.orig.mw.decompose(hP, hQ, hS); hS.y = h.h * .55 + 1.5; hM.compose(hP, hQ, hS); cityWalls.setMatrixAt(h.i, hM);
   hM.makeScale(0, 0, 0); cityRoofs.setMatrixAt(h.i, hM);
   cityWalls.setColorAt(h.i, CHAR);
@@ -981,8 +998,9 @@ const charHouse = (h, silent) => {
   if (!silent && !S.burnt.includes(h.i)) S.burnt.push(h.i);
 };
 const applyHouses = () => {
-  burning.length = 0;
-  for (const h of houses) if (h.orig && (h.dead || h.burn)) {
+  burning.length = 0; charred.length = 0;
+  for (const h of houses) if (h.orig && (h.dead || h.burn || h.sooty)) {
+    h.sooty = false;
     cityWalls.setMatrixAt(h.i, h.orig.mw); cityRoofs.setMatrixAt(h.i, h.orig.mr); cityWalls.setColorAt(h.i, h.orig.c);
     h.dead = false; h.burn = 0; h.heat = 0; h.box.h = h.h;
   }
@@ -1000,7 +1018,25 @@ const updateHouses = dt => {
       const a = Math.random() * 6.283, n = houseAt(h.x + Math.cos(a) * 15, h.z + Math.sin(a) * 15);
       if (n && n.house !== h) igniteHouse(n.house, true);
     }
+    // Die Leute löschen: ohne neues Feuer geht der Brand oft aus, bevor das Haus einstürzt
+    if (h.burn > 4 && T - (h.hT || 0) > 4 && Math.random() < dt * .12) {
+      burning.splice(i, 1); h.burn = 0; h.heat = 0; h.rb = rnd(60, 120); charred.push(h);
+      for (let k = 0; k < 8; k++) smoke.emit(h.x + rnd(-3, 3), top, h.z + rnd(-3, 3), rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 4, 14, [.85, .87, .9], [.95, .95, .97], .6, { rise: 2, fin: .1 });
+      continue;
+    }
     if (h.burn > 14) { burning.splice(i, 1); charHouse(h); }
+  }
+  // Wiederaufbau: verkohlte und verrußte Häuser werden nach und nach wieder hergerichtet
+  for (let i = charred.length - 1; i >= 0; i--) {
+    const h = charred[i]; if (h.burn > 0) continue;
+    h.rb -= dt; if (h.rb <= 0) { charred.splice(i, 1); restoreHouse(h); }
+  }
+  for (let i = scorched.length - 1; i >= 0; i--) {
+    const b = scorched[i]; b.sc -= dt;
+    const k = Math.min(1, b.sc / 3);
+    if (Math.random() < .7 * k) fire.emit(b.px + rnd(-3, 3), b.py + rnd(-1, 2), b.pz + rnd(-3, 3), rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(.5, .9), 2.5, 7, F0, F1, .9, { rise: 5 });
+    if (Math.random() < .25 * k) smoke.emit(b.px, b.py + 3, b.pz, rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 5, 18, SM0, SM1, .45, { rise: 2, fin: .1 });
+    if (b.sc <= 0) { scorched.splice(i, 1); b.heat = 0; }
   }
 };
 const updateCombat = (dt, firing) => {
@@ -1018,7 +1054,12 @@ const updateCombat = (dt, firing) => {
     }
     if (!pt.dmg) continue;
     for (const s of ships) if (!s.dead && (pt.x - s.x) ** 2 + (pt.z - s.z) ** 2 < 90 && pt.y < 22) { damageShip(s, D.fireDmg); pt.dmg = 0; break; }
-    if (pt.dmg) { const hb = houseAt(pt.x, pt.z); if (hb && !hb.house.dead && pt.y < hb.house.b + hb.h + 4) { heatHouse(hb.house); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; } }
+    if (pt.dmg) {
+      const hb = boxAt(pt.x, pt.z);
+      if (hb && hb.holy) { if (pt.y < G(pt.x, pt.z) + hb.h + 6) { pt.dmg = 0; pt.l = Math.min(pt.l, .15); continue; } }   // Moscheen und Kirchen bleiben unversehrt
+      else if (hb && hb.house) { if (!hb.house.dead && pt.y < hb.house.b + hb.h + 4) { heatHouse(hb.house); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; } }
+      else if (hb && pt.y < G(pt.x, pt.z) + hb.h + 3) { scorchBox(hb, pt); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; }
+    }
     if (!pt.dmg || Math.random() > .1) continue;
     for (const n of npcs) if (n.state !== 'flee' && Math.abs(pt.x - n.x) < 8 && Math.abs(pt.z - n.z) < 8) { n.state = 'flee'; n.t = 5; }
   }
