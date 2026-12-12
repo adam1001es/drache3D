@@ -305,10 +305,21 @@ const loadHero = key => {
       h.bones = {}; h.rest = new Map();
       o.traverse(n => { if (n.isBone) { h.bones[n.name] = n; h.rest.set(n, n.quaternion.clone()); } });
       h.mixer = new R.AnimationMixer(o);
-      for (const clip of g.animations) h.acts[clip.name] = h.mixer.clipAction(clip);
+      for (const clip of g.animations) { stripRootMotion(clip); h.acts[clip.name] = h.mixer.clipAction(clip); }
       h.idle = h.acts.idle ? 'idle' : h.acts.look_around ? 'look_around' : Object.keys(h.acts)[0];
       if (h.idle) { h.cur = h.acts[h.idle]; h.cur.play(); }
   }).catch(() => {});
+};
+/* Root Motion entfernen: Die Animationen schieben die Hüfte über die Schleife nach vorn und springen am Ende zurück
+   (Ruckeln beim Gehen). Die gleichmäßige Drift wird abgezogen, das natürliche Wippen bleibt. Fortbewegung macht das Spiel. */
+const stripRootMotion = clip => {
+  for (const t of clip.tracks) {
+    if (!/^(Hip|BoneRoot)\.position$/.test(t.name)) continue;
+    const v = t.values, n = t.times.length; if (n < 2) continue;
+    const t0 = t.times[0], span = t.times[n - 1] - t0 || 1;
+    const d = [v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 1] - v[1], v[(n - 1) * 3 + 2] - v[2]];
+    for (let i = 0; i < n; i++) { const f = (t.times[i] - t0) / span; for (let k = 0; k < 3; k++) v[i * 3 + k] -= d[k] * f; }
+  }
 };
 const riderPlay = (name, fade = .25) => {
   const a = riderRig.acts[name]; if (!a || a === riderRig.cur) return;
