@@ -279,7 +279,8 @@ const rideView = on => {
   }
   if (rig && rig.model) rig.model.visible = !r;
   if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
-  if (r) rideFlap.value = -Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .45);
+  /* Flügel leicht angehoben, damit sie auch im Querformat seitlich im Bild bleiben */
+  if (r) rideFlap.value = (camera.aspect < 1 ? .15 : .5) * (1 - dragon.fold) - Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .3);
   return !!r;
 };
 const poseModel = (dt, fly, glide, firing, walk = 0, aim = 0) => {

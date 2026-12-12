@@ -448,7 +448,7 @@ class PS {
   }
 }
 const fire = new PS(coarse ? 1600 : 2200, true), smoke = new PS(coarse ? 600 : 900, false);
-const F0 = [1, .95, .65], F1 = [.9, .14, .02], SM0 = [.2, .18, .17], SM1 = [.5, .48, .46];
+const F0 = [1, .95, .65], F1 = [.9, .14, .02], SM0 = [.2, .18, .17], SM1 = [.5, .48, .46], F0b = [1, .62, .18];
 const burst = (x, y, z, n, spd, big) => {
   for (let i = 0; i < n; i++) {
     const v = new R.Vector3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).normalize().multiplyScalar(spd * rnd(.3, 1));

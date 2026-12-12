@@ -624,7 +624,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && !pa
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 /* ---------- Hauptschleife ---------- */
-const tmp = new R.Vector3(), tmp2 = new R.Vector3(), mouth = new R.Vector3(), camT = new R.Vector3(), lookT = new R.Vector3();
+const tmp = new R.Vector3(), tmp2 = new R.Vector3(), mouth = new R.Vector3(), fdir = new R.Vector3(), camT = new R.Vector3(), lookT = new R.Vector3();
 const mouthPos = (out, side = 0) => {
   const d = dragon;
   if (d.mouthAnchor) { d.mouthAnchor.getWorldPosition(out); if (side) out.add(tmp3.set(Math.cos(d.yaw), 0, -Math.sin(d.yaw)).multiplyScalar(side * .45 * d.size)); return out; }
@@ -872,13 +872,16 @@ const updateFly = (dt, L) => {
     d.g.updateMatrixWorld();
     mouthPos(mouth);
     // Sattel-Ansicht: Feuer kommt sichtbar vorn aus dem Maul vor der Kamera
-    if (S.cam === 'fp') camera.localToWorld(mouth.set(0, -1.3, -6));
-    const n = coarse ? 11 : 14;
-    const fp = d.pitch - d.aim, fdx = -Math.sin(d.yaw) * Math.cos(fp), fdy = Math.sin(fp), fdz = -Math.cos(d.yaw) * Math.cos(fp);
+    const fpv = S.cam === 'fp';
+    const n = (coarse ? 11 : 14) + (fpv ? 5 : 0);
+    const fp = d.pitch - d.aim;
+    let fdx = -Math.sin(d.yaw) * Math.cos(fp), fdy = Math.sin(fp), fdz = -Math.cos(d.yaw) * Math.cos(fp);
+    // Sattel-Ansicht: Strahl kommt vor dem Kopf aus dem Bild und fliegt Richtung Bildmitte, leicht nach unten
+    if (fpv) { camera.localToWorld(mouth.set(0, Math.tan(camera.fov * Math.PI / 360) * 16 * .1, -16)); camera.getWorldDirection(fdir); fdx = fdir.x; fdy = fdir.y - .02 - d.aim * .4; fdz = fdir.z; const l = Math.hypot(fdx, fdy, fdz); fdx /= l; fdy /= l; fdz /= l; }
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd * 1.15 + rnd(0, 25);
       const vx = fdx * s + d.vel.x + rnd(-8, 8), vy = fdy * s + d.vel.y + rnd(-8, 8), vz = fdz * s + d.vel.z + rnd(-8, 8), o = rnd(0, .04);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95), 1.4 * D.size, rnd(13, 20) * D.size, F0, F1, 1, { drag: 1.4, rise: 8, dmg: 1 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fpv ? 1.25 : 1), (fpv ? 2.2 : 1.4) * D.size, rnd(13, 20) * D.size * (fpv ? 1.3 : 1), fpv ? F0b : F0, F1, 1, { drag: 1.4, rise: 8, dmg: 1 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
