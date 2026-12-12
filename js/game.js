@@ -39,19 +39,23 @@ const lvlFrac = (xp, base) => { const L = lvl(xp, base); if (L >= 10) return 1; 
 const dStats = L => ({ hp: 90 + L * 30, st: 75 + L * 20, fire: 60 + L * 14, speed: 34 + L * 3.5, fireSpd: 64 + L * 8, fireDmg: .6 + L * .15, size: .6 + L * .07, armor: L >= 5 ? .3 : 0 });
 const fresh = () => ({
   gold: 40, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
-  era: 1, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
+  city: CITY.id, era: CITY.era, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'tp', burnt: []
+  tg: {}, cam: 'tp', burnt: [], freed: []
 });
 let S = fresh();
+/* Stützpunkt nach Rolle (Kommandoposten, Kaserne) – in jeder Stadt anders */
+const tgt = tag => targets.find(t => t.d.tag === tag) || { dead: false };
 let mode = 'menu';           /* menu | foot | fly | crash | msg */
 let paused = false;
 let D = dStats(1);
 const dL = () => lvl(S.dxp, 80), rL = () => lvl(S.rxp, 50);
 const atLair = p => Math.hypot(p.x - LM.lair[0], p.z - LM.lair[1]) < 40;
 
+let leaving = false;
 const save = () => {
+  if (leaving) return;
   try {
     const o = Object.assign({}, S, { susp: 0, hunted: false });
     o.tg = {}; for (const t of targets) o.tg[t.id] = { hp: t.hp, revealed: t.revealed, weak: t.weak, dead: t.dead };
@@ -344,7 +348,7 @@ const interact = () => {
   if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) { spy(); return; }
   if (atLair(p)) { rest(); return; }
 };
-const shop = () => dialog('Händler am Großen Basar', `„Feine Ware, Fremder. Und keine Fragen.“ Du hast ${S.gold} Gold.`, [
+const shop = () => dialog(CITY.shop, `„Feine Ware, Fremder. Und keine Fragen.“ Du hast ${S.gold} Gold.`, [
   { label: 'Verkleidung (20 Gold)', off: S.gold < 20, keep: 1, fn: () => { S.gold -= 20; S.disguise = 240; addXP('r', 5); log('Verkleidet: Die Wachen beachten dich kaum (4 Minuten).'); } },
   { label: 'Drachenfutter (15 Gold)', off: S.gold < 15, keep: 1, fn: () => { S.gold -= 15; S.dhp = Math.min(D.hp, S.dhp + D.hp * .5); S.wounded = 0; log('Drachenfutter gekauft: Dein Drache ist wieder bei Kräften.'); } },
   { label: 'Gerüchte kaufen (25 Gold)', off: S.gold < 25 || !targets.some(t => !t.revealed && !t.dead), keep: 1, fn: () => { S.gold -= 25; const t = pick(targets.filter(t => !t.revealed && !t.dead)); reveal(t, false, 'Gerücht'); } }
@@ -409,10 +413,10 @@ const destroyTarget = t => {
   S.gold += 60; addXP('d', 150); S.alarm = clamp(S.alarm + 25, 0, 100);
   if (mode === 'foot') heroCheer(); else S.cheer = true;
   toast(`${t.name} zerstört!`, 2.5); log(`${t.name} zerstört. +60 Gold.`);
-  if (t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead)) log('Die Sperrkette versinkt im Goldenen Horn.');
-  if (t.id === 'galata') log('Ohne Kommandoposten rüstet die Stadt langsamer auf.');
-  if (t.id === 'kaserne') log('Ohne Kaserne kommen weniger neue Wachen.');
-  if (!S.won && targets.every(x => x.dead)) { S.won = true; setTimeout(() => { paused = true; message('Istanbul ist befreit!', 'Alle Stützpunkte des Drachenjäger-Ordens sind gefallen. Die Menschen der Stadt jubeln, die gefangenen Drachen sind frei. Die nächsten Städte rüsten schon auf: Athen, Wien, Paris, Tokio … (kommen in späteren Versionen).', 'Weiterspielen', () => { paused = false; }); }, 2500); }
+  if (CITY.chain && t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead)) log(CITY.notes.chain);
+  if (t.d.tag === 'command') log(CITY.notes.command);
+  if (t.d.tag === 'barracks') log(CITY.notes.barracks);
+  if (!S.won && targets.every(x => x.dead)) { S.won = true; if (!S.freed.includes(CITY.id)) S.freed.push(CITY.id); save(); setTimeout(winDialog, 2500); }
   save();
 };
 const killGun = g => {
@@ -429,7 +433,7 @@ const shots = [];
 const B0 = [.75, .95, 1], B1 = [.2, .4, 1], K0 = [1, .9, .5], K1 = [1, .3, 0];
 const fireGun = g => {
   const E = ERA_GUN[S.era], tp = dragon.pos, d = Math.hypot(tp.x - g.x, tp.y - g.y, tp.z - g.z), tt = d / E.spd;
-  const night = sunDir.y < 0 ? 1.6 : 1, cmd = targets.find(t => t.id === 'galata').dead ? 1.4 : 1;
+  const night = sunDir.y < 0 ? 1.6 : 1, cmd = tgt('command').dead ? 1.4 : 1;
   const err = (.05 + (1 - S.alarm / 100) * .07) * night * cmd;
   const aim = tp.clone().addScaledVector(dragon.vel, tt * .9);
   aim.y += E.grav * tt * tt * .5;
@@ -485,7 +489,7 @@ const toggleMap = () => {
   const c = ui.bigc, x = c.getContext('2d'), W = c.width;
   x.imageSmoothingEnabled = true; x.drawImage(mapBase, 0, 0, W, W);
   x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '600 22px "Alegreya Sans",sans-serif'; x.textAlign = 'center';
-  for (const [t, wx, wz] of [['Goldenes Horn', -400, -60], ['Bosporus', 470, -700], ['Marmarameer', -200, 950], ['Galata', 20, -330], ['Altstadt', -300, 450], ['Üsküdar', 900, 300], ['Drachenhort', LM.lair[0], LM.lair[1] - 60]]) { const p = w2m(wx, wz, W); x.fillText(t, p[0], p[1]); }
+  for (const [t, wx, wz] of [...CITY.labels, ['Drachenhort', LM.lair[0], LM.lair[1] - 60]]) { const p = w2m(wx, wz, W); x.fillText(t, p[0], p[1]); }
   drawMarkers(x, 1.8, (wx, wz) => w2m(wx, wz, W), true);
   const known = targets.filter(t => t.revealed || t.dead);
   ui.tlist.innerHTML = `<p>Ziel: Zerstöre die ${targets.length} Stützpunkte des Drachenjäger-Ordens. ${targets.length - known.length} sind noch unbekannt.</p>` +
@@ -502,13 +506,30 @@ const applyTargets = () => {
     if (s) { t.hp = s.hp; t.revealed = s.revealed; t.weak = s.weak; if (s.dead && !t.dead) { t.dead = true; burnTarget(t); t.sink = 1; t.g.position.y = -t.d.h * .45; } }
     placeGuns(t, S.era);
   }
-  if (targets.filter(t => t.id.startsWith('chain')).every(t => t.dead)) chain.position.y = -6;
+  if (CITY.chain && targets.filter(t => t.id.startsWith('chain')).every(t => t.dead)) chain.position.y = -6;
   for (const sh of ships) buildShip(sh, S.era);
 };
 const syncNPCs = () => {
-  const want = Math.min(48, 14 + S.era * 6 + (targets.find(t => t.id === 'kaserne').dead ? 0 : 6));
+  const want = Math.min(48, 14 + S.era * 6 + (tgt('barracks').dead ? 0 : 6));
   let g = npcs.filter(n => n.kind === 'guard').length;
   while (g++ < want) makeNPC('guard');
+};
+/* Reise in die nächste Stadt: Spielstand mitnehmen, Seite mit der neuen Stadt neu aufbauen */
+const travelTo = id => {
+  const C = CITIES[id], keep = ['dxp', 'rxp', 'gold', 'hero', 'cam', 'camV2', 'freed', 'day'];
+  const o = fresh(); for (const k of keep) o[k] = S[k];
+  Object.assign(o, { city: id, era: C.era, arrive: true, mode: 'foot', dhp: 1e9, dst: 1e9, dfire: 1e9 });
+  o.dpos = [C.LM.lair[0] + 6, C.LM.lair[1]]; o.rpos = [C.LM.lair[0] + 1, C.LM.lair[1] + 7];
+  leaving = true;
+  try { localStorage.setItem(SAVE, JSON.stringify(o)); sessionStorage.setItem('drache3d-go', id); } catch (e) {}
+  location.href = location.pathname;
+};
+const winDialog = () => {
+  const N = CITY.next && CITIES[CITY.next];
+  dialog(`${CITY.name} ist befreit!`, CITY.won, [
+    ...(N ? [{ label: `Weiter nach ${N.name}`, fn: () => travelTo(CITY.next) }] : []),
+    { label: N ? `In ${CITY.name} bleiben` : 'Weiterspielen', fn: () => {} }
+  ], 'Drachenhort');
 };
 const startGame = cont => {
   sfx.init();
@@ -522,6 +543,11 @@ const startGame = cont => {
       dragon.pos.set(o.dpos[0], 0, o.dpos[1]); rider.pos.set(o.rpos[0], 0, o.rpos[1]);
     } catch (e) { S = fresh(); cont = false; }
   }
+  if (!cont && CITY.id !== 'istanbul' && !new URLSearchParams(location.search).get('stadt')) {
+    leaving = true;
+    try { localStorage.removeItem(SAVE); sessionStorage.setItem('drache3d-new', newHero); } catch (e) {}
+    location.href = location.pathname; return;
+  }
   if (!cont) {
     S = fresh(); S.hero = newHero; try { localStorage.removeItem(SAVE); } catch (e) {}
     const [x, z] = LM.lair; dragon.pos.set(x + 6, 0, z); rider.pos.set(x + 1, 0, z + 7);
@@ -533,11 +559,11 @@ const startGame = cont => {
   mode = 'foot'; tbKey = ''; camYaw = dragon.yaw + .8;
   show(ui.menu, 0); show(ui.hud, 1);
   ui.log.innerHTML = '';
-  if (!cont) {
-    log('In der Taverne bei Galata wartet ein Informant, am Großen Basar ein Händler.');
-    log('Erkunde Istanbul zu Fuß oder greif direkt an. Je länger du wartest, desto mehr rüstet die Stadt auf.');
-    log('Dein Drache ist noch jung: kurze Flüge, schwaches Feuer. Steig auf mit E.');
-    toast('Istanbul · Mittelalter', 3);
+  if (!cont || S.arrive) {
+    for (const l of CITY.intro) log(l);
+    if (!cont) log('Dein Drache ist noch jung: kurze Flüge, schwaches Feuer. Steig auf mit E.');
+    else log('Dein Drache hat die lange Reise geschafft und landet am neuen Hort.');
+    toast(`${CITY.name} · ${ERAS[S.era]}`, 3); S.arrive = false; save();
   } else log('Willkommen zurück im Drachenhort.');
 };
 ui.bCont.onclick = () => startGame(true);
@@ -572,13 +598,19 @@ heroRow.onclick = e => {
   Promise.all(jobs).then(() => {
     clearInterval(tick); st.remove(); btns.forEach(b => { b.disabled = false; });
     loadHero(hero === 'f' ? 'm' : 'f'); loadRig('dragonAdult'); loadRide('dragonAdult');
+    let nh = null; try { nh = sessionStorage.getItem('drache3d-new'); sessionStorage.removeItem('drache3d-new'); } catch (e) {}
+    if (nh) { newHero = nh; loadHero(nh).then(() => startGame(false)); }
   });
 })();
 ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
+addEventListener('pointerdown', () => { if (sfx.ac) sfx.ac.resume(); });
+try { if (sessionStorage.getItem('drache3d-go')) { sessionStorage.removeItem('drache3d-go'); ui.bCont.textContent = `Ankunft in ${CITY.name}`; } } catch (e) {}
 if (hasSave()) ui.bCont.hidden = false;
 const togglePause = () => {
   if (mode === 'menu') return;
   paused = !paused; show(ui.pause, paused);
+  const tr = $('travel'), N = CITY.next && CITIES[CITY.next];
+  tr.hidden = !(paused && S.won && N); if (N) { tr.textContent = `Nach ${N.name} reisen`; tr.onclick = () => { save(); travelTo(CITY.next); }; }
   if (paused) $('pinfo').innerHTML = [ui.dl.textContent, ui.rl.textContent, ui.gold.textContent, ui.city.textContent + ' · ' + ui.clock.textContent, ui.found.textContent].map(t => `<div>${t}</div>`).join('');
   if (paused) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); save(); }
 };
@@ -611,7 +643,7 @@ const updateTime = dt => {
   return L;
 };
 const updateCity = dt => {
-  const gal = targets.find(t => t.id === 'galata').dead, kas = targets.find(t => t.id === 'kaserne').dead;
+  const gal = tgt('command').dead, kas = tgt('barracks').dead;
   if (S.era < 3 && !S.won) {
     S.eraP += dt / 480 * (1 + S.alarm / 80) * (gal ? .7 : 1) * (kas ? .75 : 1);
     if (S.eraP >= 1) {
@@ -619,11 +651,11 @@ const updateCity = dt => {
       for (const t of targets) placeGuns(t, S.era);
       for (const s of ships) buildShip(s, S.era);
       syncNPCs();
-      toast(`Istanbul erreicht: ${ERAS[S.era]}`, 3.5); log(`Die Stadt rüstet auf: ${ERAS[S.era]}. Ihre Türme haben jetzt ${ERA_GUN[S.era].name}.`); sfx.tone(160, 80, 1.2, 'sawtooth', .12);
+      toast(`${CITY.name} erreicht: ${ERAS[S.era]}`, 3.5); log(`Die Stadt rüstet auf: ${ERAS[S.era]}. Ihre Türme haben jetzt ${ERA_GUN[S.era].name}.`); sfx.tone(160, 80, 1.2, 'sawtooth', .12);
       save();
     }
   }
-  const nearCity = Math.hypot(dragon.pos.x - 0, dragon.pos.z - 100) < 900;
+  const nearCity = Math.hypot(dragon.pos.x - CITY.center[0], dragon.pos.z - CITY.center[1]) < 900;
   if ((mode === 'fly' || dragon.state === 'coming') && nearCity && dragon.pos.y < 260) S.alarm += dt * 1.2;
   else if (dragon.state === 'landed' && cityD(dragon.pos.x, dragon.pos.z) > .15) S.alarm += dt * 3;
   else S.alarm -= dt * (gal ? .9 : .45);
@@ -891,7 +923,7 @@ const dragonAI = dt => {
     if (hd < 10 && d.pos.y < G(d.pos.x, d.pos.z) + 6) { d.state = 'landed'; d.pitch = d.roll = 0; log('Dein Drache ist gelandet. Steig auf mit E.'); if (cityD(d.pos.x, d.pos.z) > .15) S.alarm = clamp(S.alarm + 10, 0, 100); }
     if (Math.max(Math.abs(d.pos.x), Math.abs(d.pos.z)) > 1650) d.pos.set(p.x + 20, G(p.x, p.z) + 40, p.z + 20);
   } else if (d.state === 'menu') {
-    const a = T * .05, cx = 300, cz = 60, R0 = 420;
+    const a = T * .05, cx = CITY.menuC[0], cz = CITY.menuC[1], R0 = 420;
     const tx = cx + Math.cos(a + .3) * R0, tz = cz + Math.sin(a + .3) * R0;
     let w = Math.atan2(-(tx - d.pos.x), -(tz - d.pos.z)) - d.yaw; w = Math.atan2(Math.sin(w), Math.cos(w));
     steerFlight(dt, clamp(w * 1.5, -.6, .6), clamp((70 - d.pos.y) * .03, -.4, .4), false);
@@ -1085,7 +1117,7 @@ const updateCombat = (dt, firing) => {
     if (t.dead) {
       if (t.sink < 1) { t.sink += dt / 3; t.g.position.y = -t.sink * t.d.h * .45; if (Math.random() < .5) smoke.emit(t.x + rnd(-t.d.r, t.d.r) * .5, t.base + rnd(0, 10), t.z + rnd(-t.d.r, t.d.r) * .5, 0, rnd(6, 12), 0, 3, 8, 26, SM0, SM1, .6, { rise: 2, fin: .1 }); }
       else if (Math.random() < .06) smoke.emit(t.x + rnd(-4, 4), t.base + 2, t.z + rnd(-4, 4), 0, 6, 0, 4, 6, 22, SM0, SM1, .35, { rise: 1, fin: .2 });
-      if (t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead) && chain.position.y > -6) chain.position.y -= dt;
+      if (CITY.chain && t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead) && chain.position.y > -6) chain.position.y -= dt;
       continue;
     }
     if (t.burn > 0) {
@@ -1195,7 +1227,7 @@ const updateHUD = (dt, firing) => {
   ui.rl.textContent = `Reiter · Stufe ${rL()}${S.disguise > 0 ? ' · verkleidet' : ''}${S.faceKnown ? ' · Gesicht bekannt' : ''}`;
   bar(ui.rxp, lvlFrac(S.rxp, 50));
   ui.gold.textContent = `${S.gold} Gold${S.helper ? ` · Informant ${Math.round(S.helper.loyal)} %` : ''}`;
-  ui.city.textContent = `Istanbul · ${ERAS[S.era]}`;
+  ui.city.textContent = `${CITY.name} · ${ERAS[S.era]}`;
   bar(ui.erab, S.era >= 3 ? 1 : S.eraP); ui.eran.textContent = S.era >= 3 ? 'Höchste Stufe erreicht' : `Nächstes Zeitalter: ${ERAS[S.era + 1]}`;
   bar(ui.alarmb, S.alarm / 100); $('rp').classList.toggle('off', S.alarm < 1);
   const dead = targets.filter(t => t.dead).length, known = targets.filter(t => t.revealed || t.dead).length;
@@ -1259,5 +1291,5 @@ const frame = now => {
 
 /* Startbild: Ritt über den Bosporus bei Sonnenuntergang */
 for (let i = 0; i < (coarse ? 26 : 36); i++) makeNPC('civ');
-dragon.state = 'menu'; dragon.pos.set(-150, 70, 330); dragon.yaw = -1.9; dragon.speed = 32; S.cam = 'fp';
+dragon.state = 'menu'; dragon.pos.set(CITY.menuStart[0], CITY.menuStart[1], CITY.menuStart[2]); dragon.yaw = CITY.menuStart[3]; dragon.speed = 32; S.cam = 'fp';
 requestAnimationFrame(frame);

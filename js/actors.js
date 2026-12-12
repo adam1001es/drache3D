@@ -174,21 +174,23 @@ const gunMesh = era => {
 };
 
 /* ---------- Stützpunkte des Drachenjäger-Ordens ---------- */
-const TDEF = [
-  { id: 'galata', name: 'Galataturm', role: 'Kommandoposten des Ordens', weak: 'Das Signalfeuer unter dem Dach', hp: 320, r: 10, h: 72, guns: [[0, 52, 0], [0, 58, 0]] },
-  { id: 'chainN', name: 'Kettenwinde Nord', role: 'Hält die Sperrkette am Goldenen Horn', weak: 'Das Holzgetriebe der Winde', hp: 140, r: 7, h: 16, guns: [[0, 14, 0]] },
-  { id: 'chainS', name: 'Kettenwinde Süd', role: 'Hält die Sperrkette am Goldenen Horn', weak: 'Das Holzgetriebe der Winde', hp: 140, r: 7, h: 16, guns: [[0, 14, 0]] },
-  { id: 'topkapi', name: 'Bastion am Serail', role: 'Geschützbatterie über der Palastspitze', weak: 'Das Pulverlager im Hof', hp: 260, r: 24, h: 18, guns: [[-14, 13, -8], [14, 13, -8], [0, 13, 12]] },
-  { id: 'kaserne', name: 'Kaserne der Drachenjäger', role: 'Hier werden die Wachen ausgebildet', weak: 'Die Holzställe im Innenhof', hp: 260, r: 24, h: 14, guns: [[16, 12, 16], [-16, 12, -16]] },
-  { id: 'kiz', name: 'Leanderturm', role: 'Wachposten mitten im Bosporus', weak: 'Der Leuchtturm-Aufsatz', hp: 160, r: 9, h: 34, guns: [[0, 22, 0], [5, 8, 5]] },
-  { id: 'uskudar', name: 'Küstenbatterie Üsküdar', role: 'Bewacht die asiatische Seite', weak: 'Die Munitionskisten am Kai', hp: 220, r: 22, h: 12, guns: [[-12, 9, 0], [0, 9, -6], [12, 9, 0]] },
-  { id: 'rumeli', name: 'Festung Rumeli Hisarı', role: 'Riegelt den Bosporus im Norden ab', weak: 'Die Holzdecken der Haupttürme', hp: 360, r: 38, h: 34, guns: [[-24, 30, 0], [20, 32, -14], [14, 28, 22], [0, 18, 0]] }
-];
+/* Grundwerte je Bauart; Name, Rolle und Ort kommen aus cities.js */
+const KIND = {
+  tower: { hp: 320, r: 10, h: 72, guns: [[0, 52, 0], [0, 58, 0]] },
+  winch: { hp: 140, r: 7, h: 16, guns: [[0, 14, 0]] },
+  bastion: { hp: 260, r: 24, h: 18, guns: [[-14, 13, -8], [14, 13, -8], [0, 13, 12]] },
+  barracks: { hp: 260, r: 24, h: 14, guns: [[16, 12, 16], [-16, 12, -16]] },
+  lighthouse: { hp: 160, r: 9, h: 34, guns: [[0, 22, 0], [5, 8, 5]] },
+  battery: { hp: 220, r: 22, h: 12, guns: [[-12, 9, 0], [0, 9, -6], [12, 9, 0]] },
+  fort: { hp: 360, r: 38, h: 34, guns: [[-24, 30, 0], [20, 32, -14], [14, 28, 22], [0, 18, 0]] },
+  keep: { hp: 420, r: 30, h: 46, guns: [[0, 40, 0], [-20, 10, -20], [20, 10, 20], [20, 10, -20]] }
+};
+const TDEF = CITY.targets.map(t => { const k = KIND[t.kind]; return Object.assign({}, k, t, { hp: Math.round(k.hp * CITY.hpMul) }); });
 const targets = [];
 const buildTarget = d => {
   const [x, z] = LM[d.id], b = G(x, z), g = new R.Group(); g.position.set(x, 0, z);
   const P = (gg, m, px, py, pz, sx, sy, sz) => part(g, gg, m, px, b + py, pz, sx, sy, sz);
-  if (d.id === 'galata') {
+  if (d.kind === 'tower') {
     P(geo.cyl, M.stone, 0, -2, 0, 8, 46, 8);
     P(geo.cyl, M.stone2, 0, 20, 0, 8.3, 1.2, 8.3);
     for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28; P(geo.box, M.dark, Math.cos(a) * 8.1, 36, Math.sin(a) * 8.1, 1.2, 3, 1.2).rotation.y = -a; }
@@ -197,33 +199,40 @@ const buildTarget = d => {
     P(geo.cone, M.lead, 0, 53, 0, 8.4, 16, 8.4);
     P(geo.cyl, M.glow, 0, 49.6, 0, 7.75, 1.4, 7.75);
     addBox(x, z, 8, 8, 70);
-  } else if (d.id === 'chainN' || d.id === 'chainS') {
+  } else if (d.kind === 'winch') {
     P(geo.cyl8, M.stone2, 0, -2, 0, 5, 14, 5); P(geo.cone8, M.roof, 0, 12, 0, 5.8, 5, 5.8);
-    P(geo.box, M.wood, 0, 3, d.id === 'chainN' ? 6 : -6, 6, 3, 3);
+    P(geo.box, M.wood, 0, 3, (d.side || 1) * 6, 6, 3, 3);
     addBox(x, z, 5, 5, 17);
-  } else if (d.id === 'topkapi') {
+  } else if (d.kind === 'bastion') {
     P(geo.boxB, M.stone2, 0, -2, 0, 44, 14, 34);
     P(geo.boxB, M.stone, 0, 12, 20, 14, 6, 6); P(geo.cone8, M.lead, 0, 18, 20, 5, 10, 5);
     for (const [px, pz] of [[-22, -17], [22, -17], [-22, 17], [22, 17]]) { P(geo.cyl8, M.stone2, px, -2, pz, 4, 17, 4); P(geo.cone8, M.lead, px, 15, pz, 4.5, 5, 4.5); }
     P(geo.boxB, M.wood, 6, 12, -4, 8, 3, 6);
     addBox(x, z, 22, 17, 16);
-  } else if (d.id === 'kaserne') {
+  } else if (d.kind === 'barracks') {
     for (const [px, pz, w, dd] of [[0, -22, 50, 4], [0, 22, 50, 4], [-23, 0, 4, 40], [23, 0, 4, 40]]) { P(geo.boxB, M.stone2, px, -2, pz, w, 12, dd); addBox(x + px, z + pz, w / 2, dd / 2, 10); }
     P(geo.boxB, M.white, -8, 0, -12, 26, 8, 10); P(geo.boxB, M.roof, -8, 8, -12, 27, 1.5, 11);
     P(geo.boxB, M.wood, 10, 0, 8, 10, 5, 10);
     P(geo.box, M.wood, 0, 10, 0, .4, 20, .4); P(geo.box, M.red, 3.2, 16, 0, 6, 4, .1);
-  } else if (d.id === 'kiz') {
+  } else if (d.kind === 'lighthouse') {
     P(geo.cyl8, M.stone2, 0, -8, 0, 14, 10, 12);
     P(geo.boxB, M.white, 0, 2, 0, 14, 8, 9);
     P(geo.cyl8, M.white, 0, 2, 0, 3.5, 22, 3.5); P(geo.cone8, M.lead, 0, 24, 0, 4.2, 7, 4.2);
     P(geo.cyl, M.glow, 0, 20.5, 0, 3.6, 1.4, 3.6);
-  } else if (d.id === 'uskudar') {
+  } else if (d.kind === 'battery') {
     P(geo.boxB, M.stone2, 0, -2, 0, 40, 10, 16);
     for (let i = 0; i < 6; i++) P(geo.boxB, M.wood, -15 + i * 6, 8, 8, 2.4, 1.6, 2.4);
     addBox(x, z, 20, 8, 8);
-  } else if (d.id === 'rumeli') {
+  } else if (d.kind === 'fort') {
     for (const [px, pz, r, h] of [[-24, 0, 10, 34], [20, -14, 11, 36], [14, 22, 8, 30]]) { P(geo.cyl8, M.stone2, px, -4, pz, r, h, r); P(geo.cone8, M.lead, px, h - 4, pz, r + 1, 9, r + 1); addBox(x + px, z + pz, r, r, h); }
     for (const [ax, az, bx2, bz] of [[-24, 0, 20, -14], [20, -14, 14, 22], [14, 22, -24, 0]]) { const w = Math.hypot(bx2 - ax, bz - az); const m = P(geo.boxB, M.stone, (ax + bx2) / 2, -4, (az + bz) / 2, w, 18, 3); m.rotation.y = -Math.atan2(bz - az, bx2 - ax); }
+  } else if (d.kind === 'keep') {
+    /* Japanischer Burgturm auf Steinsockel mit geschwungenen Dächern */
+    P(geo.boxB, M.stone2, 0, -3, 0, 54, 12, 54);
+    let y = 9, w = 30;
+    for (let i = 0; i < 4; i++) { P(geo.boxB, M.white, 0, y, 0, w, 7, w * .8); P(geo.cone8, M.lead, 0, y + 7, 0, w * .82, 4, w * .7); y += 9; w *= .8; }
+    P(geo.cone8, M.gold, 0, y + 2, 0, 1.5, 4, 1.5);
+    addBox(x, z, 27, 27, 46);
   }
   /* Feindliche Stützpunkte tragen die Farbe des Ordens: dunkles Violett mit roten Bannern, nicht zu verwechseln mit der übrigen Stadt */
   const ORDER = new R.Color(0x2c1f3d);
@@ -240,9 +249,10 @@ const buildTarget = d => {
   return t;
 };
 TDEF.forEach(buildTarget);
-/* Sperrkette */
+/* Sperrkette (nur wo die Stadt eine hat) */
 const chain = (() => {
-  const a = LM.chainN, b = LM.chainS, g = new R.Group();
+  if (!CITY.chain) return { position: { y: 0 } };
+  const a = LM[CITY.chain[0]], b = LM[CITY.chain[1]], g = new R.Group();
   const n = 26;
   for (let i = 0; i <= n; i++) { const t = i / n; const l = part(g, new R.TorusGeometry(1, .25, 4, 8), M.iron, lerp(a[0], b[0], t), .4 + Math.sin(t * Math.PI) * -.2, lerp(a[1], b[1], t), 1, 1, 1); l.rotation.set(i % 2 ? Math.PI / 2 : 0, Math.PI / 2, 0); }
   for (let i = 1; i < 6; i++) part(g, geo.cyl8, M.wood, lerp(a[0], b[0], i / 6), -.5, lerp(a[1], b[1], i / 6), 1.4, 1.4, 1.4);
@@ -262,11 +272,7 @@ const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.material !== M.g
 
 /* ---------- Schiffe ---------- */
 const ships = [];
-const shipLanes = [
-  s => [bosX(s) + 40, s], s => [bosX(-s) - 50, -s], s => [bosX(s * .8) + 10, s * .8],
-  s => [s * 1.2, 760 + Math.sin(s * .003) * 40], s => [-s * .8, 820],
-  s => [clamp(s * .35, -900, 380), hornZ(clamp(s * .35, -900, 380))], s => [bosX(-s * .9) + 70, -s * .9]
-];
+const shipLanes = CITY.ships();
 const buildShip = (sh, era) => {
   if (sh.g) scene.remove(sh.g);
   const g = new R.Group();

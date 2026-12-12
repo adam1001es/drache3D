@@ -1,4 +1,4 @@
-/* Drache 3D – Welt: Gelände, Wasser, Himmel, Stadt Istanbul */
+/* Drache 3D – Welt: Gelände, Wasser, Himmel, Städte */
 const R = THREE;
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -21,17 +21,12 @@ const noise = (x, z) => {
 };
 const fbm = (x, z) => { let s = 0, a = 1, f = 1, t = 0; for (let i = 0; i < 4; i++) { s += noise(x * f + i * 17.3, z * f - i * 9.1) * a; t += a; a *= .5; f *= 2.03; } return s / t; };
 
-/* ---------- Geografie Istanbul (x = Osten, z = Süden) ---------- */
+/* ---------- Geografie der aktuellen Stadt (x = Osten, z = Süden), siehe cities.js ---------- */
 const bosX = z => 470 + 70 * Math.sin(z * .0028 + .6);
 const hornZ = x => -20 - (380 - x) * .13 + 25 * Math.sin(x * .006);
 const hornW = x => 38 + 42 * clamp((x + 900) / 1250, 0, 1);
-const waterDist = (x, z) => {
-  const d1 = 150 - Math.abs(x - bosX(z));
-  const d2 = z - (640 + 50 * Math.sin(x * .004) + 25 * Math.sin(x * .011));
-  const d3 = x < 420 && x > -1050 ? Math.min(hornW(x) - Math.abs(z - hornZ(x)), x + 1050) : -1e9;
-  return Math.max(d1, d2, d3);
-};
-const BUMPS = [[80, -230, 110, 26], [200, 200, 120, 14], [-300, 80, 140, 18], [1000, -100, 220, 70], [-1250, -1050, 260, 55], [250, -1250, 120, 30], [-600, 300, 200, 12]];
+const waterDist = (x, z) => CITY.waterDist(x, z);
+const BUMPS = CITY.bumps;
 const H = (x, z) => {
   const dw = waterDist(x, z);
   if (dw > 0) return -5 - Math.min(dw * .06, 15);
@@ -45,8 +40,8 @@ const H = (x, z) => {
 const G = (x, z) => Math.max(H(x, z), 0);
 const cityD = (x, z) => {
   if (waterDist(x, z) > -14) return 0;
-  const inR = (x0, x1, z0, z1, f) => clamp(Math.min(x - x0, x1 - x, z - z0, z1 - z) / 110, 0, 1) * f;
-  const d = Math.max(inR(-1000, 380, -60, 680, 1), inR(-650, 380, -720, 60, .95), inR(600, 1150, -520, 700, .7));
+  let d = 0;
+  for (const [x0, x1, z0, z1, f] of CITY.regions) d = Math.max(d, clamp(Math.min(x - x0, x1 - x, z - z0, z1 - z) / 110, 0, 1) * f);
   return d * (.8 + .3 * noise(x * .01, z * .01));
 };
 
@@ -227,11 +222,8 @@ const M = {
 const part = (parent, g, m, x, y, z, sx, sy, sz, ry = 0) => { const o = new R.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.y = ry; parent.add(o); return o; };
 
 /* ---------- Wahrzeichen ---------- */
-const LM = {
-  galata: [80, -230], sophia: [120, 280], blue: [60, 430], sulei: [-300, 80], topkapi: [200, 170], kaserne: [-40, 330],
-  bazaar: [-180, 250], tavern: [150, -165], chainN: [280, -105], chainS: [280, 92], kiz: [540, 380], uskudar: [720, 200], rumeli: [250, -1250], lair: [-1250, -1050]
-};
-const keepClear = [[...LM.galata, 30], [...LM.sophia, 55], [...LM.blue, 55], [...LM.sulei, 50], [...LM.topkapi, 50], [...LM.kaserne, 40], [...LM.bazaar, 22], [...LM.tavern, 14], [...LM.chainN, 18], [...LM.chainS, 18], [...LM.uskudar, 40], [...LM.rumeli, 70]];
+const LM = CITY.LM;
+const keepClear = Object.entries(CITY.clear).filter(([, r]) => r > 0).map(([k, r]) => [...LM[k], r]);
 
 const minaret = (g, x, z, h, base) => {
   part(g, geo.cyl8, M.white, x, base, z, 1.6, h, 1.6);
@@ -253,12 +245,103 @@ const mosque = (x, z, w, domeR, mins, col) => {
   scene.add(g); addBox(x, z, w / 2, w / 2, domeR * 2.4).holy = true;
   return g;
 };
-mosque(...LM.sophia, 58, 17, 4, M.pink);
-mosque(...LM.blue, 52, 15, 6, M.white);
-mosque(...LM.sulei, 48, 14, 4, M.white);
+/* Christliche Kirche: Langhaus mit Dach, wahlweise Kuppel, Turmspitze oder Doppelturm */
+const church = (x, z, o) => {
+  const g = new R.Group(), b = G(x, z) - 1, col = M[o.col] || M.stone, rf = o.roof === 'tiles' ? M.roof : M.lead;
+  g.position.set(x, 0, z); g.rotation.y = o.rot || 0;
+  part(g, geo.boxB, col, 0, b, 0, o.len, o.h, o.w);
+  const roof = part(g, new R.CylinderGeometry(0, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1).translate(0, .5, 0), rf, 0, b + o.h, 0, o.len * .72, o.w * .5, o.w * .72); roof.rotation.y = 0;
+  if (o.dome) {
+    part(g, geo.cyl, col, 0, b + o.h, 0, o.dome * .95, o.dome * .5, o.dome * .95);
+    part(g, geo.dome, M.lead, 0, b + o.h + o.dome * .5, 0, o.dome, o.dome * (o.domes ? 1.15 : .9), o.dome);
+    part(g, geo.cone8, M.gold, 0, b + o.h + o.dome * 1.5, 0, .6, 4, .6);
+    if (o.domes) for (const s of [1, -1]) part(g, geo.dome, M.white, s * o.len * .32, b + o.h, 0, o.dome * .45, o.dome * .55, o.dome * .45);
+  }
+  if (o.columns) for (const s of [1, -1]) { part(g, geo.cyl8, col, s * o.len * .55, b, o.w * .62, 3.2, o.h * 2.2, 3.2); part(g, geo.cone8, M.lead, s * o.len * .55, b + o.h * 2.2, o.w * .62, 3.6, 5, 3.6); }
+  if (o.spire) {
+    part(g, geo.boxB, col, -o.len * .42, b, 0, 12, o.spire * .62, 12);
+    part(g, geo.cone8, rf, -o.len * .42, b + o.spire * .62, 0, 7.5, o.spire * .38, 7.5);
+  }
+  if (o.twin) for (const s of [1, -1]) part(g, geo.boxB, col, -o.len * .5, b, s * o.w * .32, 11, o.twin, 10);
+  part(g, geo.box, M.gold, o.spire ? -o.len * .42 : 0, b + (o.spire || o.twin || o.h + (o.dome || 0) * 1.6) + 3, 0, .5, 4, .5);
+  scene.add(g);
+  const hb = Math.max(o.h + (o.dome || 0) * 1.4, o.twin || 0, o.spire || 0);
+  addBox(x, z, o.len / 2 + 2, o.w / 2 + 2, hb).holy = true;
+  return g;
+};
+/* Griechischer Tempel mit Säulenreihen (kein Gotteshaus mehr, kann rußen) */
+const temple = (x, z, o) => {
+  const g = new R.Group(), b = G(x, z) - .5 + (o.base || 0), col = M[o.col] || M.white;
+  g.position.set(x, 0, z);
+  part(g, geo.boxB, col, 0, b - 2, 0, o.w + 6, 3, o.d + 6);
+  const nx = 6, nz = 13;
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    if (i > 0 && i < nx - 1 && k > 0 && k < nz - 1) continue;
+    if (o.ruin && Math.random() < .3) continue;
+    part(g, geo.cyl8, col, -o.w / 2 + i * o.w / (nx - 1), b + 1, -o.d / 2 + k * o.d / (nz - 1), 1.2, o.h * (o.ruin ? rnd(.5, 1) : 1), 1.2);
+  }
+  if (!o.ruin) {
+    part(g, geo.boxB, col, 0, b + 1 + o.h, 0, o.w + 2, 2.4, o.d + 2);
+    part(g, new R.CylinderGeometry(0, 1, 1, 4, 1).rotateY(Math.PI / 4).translate(0, .5, 0), col, 0, b + 3.4 + o.h, 0, (o.w + 2) * .72, 4, (o.d + 2) * .72);
+    part(g, geo.boxB, M.stone2, 0, b + 1, 0, o.w * .6, o.h * .9, o.d * .7);
+  }
+  scene.add(g); addBox(x, z, o.w / 2 + 3, o.d / 2 + 3, o.h + 6, b - 2);
+  return g;
+};
+/* Palast: langer Bau mit Mittelrisalit und Dach */
+const palace = (x, z, o) => {
+  const g = new R.Group(), b = G(x, z) - 1;
+  const col = o.col === 'yellow' ? mat(0xe8c868, { map: TEX.stone }) : M[o.col] || M.stone;
+  const rf = o.roof === 'copper' ? mat(0x5f9c84) : o.roof === 'slate' ? mat(0x56606c) : M.roof;
+  g.position.set(x, 0, z);
+  part(g, geo.boxB, col, 0, b, 0, o.w, o.h, o.d);
+  part(g, new R.CylinderGeometry(0, 1, 1, 4, 1).rotateY(Math.PI / 4).translate(0, .5, 0), rf, 0, b + o.h, 0, o.w * .72, 7, o.d * .72);
+  part(g, geo.boxB, col, 0, b, o.d * .5, o.w * .22, o.h * 1.25, 8);
+  part(g, geo.dome, rf, 0, b + o.h * 1.25, o.d * .5, 7, 6, 5);
+  for (const s of [1, -1]) part(g, geo.boxB, col, s * o.w * .5, b, 0, 12, o.h * 1.1, o.d + 6);
+  scene.add(g); addBox(x, z, o.w / 2 + 6, o.d / 2 + 4, o.h + 7);
+  return g;
+};
+/* Pagode mit Tempelhalle (Gotteshaus) */
+const pagoda = (x, z, o) => {
+  const g = new R.Group(), b = G(x, z) - .5, red = mat(0xa8322a), rf = mat(0x3a3c42);
+  g.position.set(x, 0, z);
+  let y = b, s = o.size;
+  for (let i = 0; i < o.levels; i++) {
+    part(g, geo.boxB, red, 0, y, 0, s * .6, 6, s * .6);
+    part(g, new R.CylinderGeometry(s * .25, s * .78, 2.4, 4, 1).rotateY(Math.PI / 4).translate(0, 1.2, 0), rf, 0, y + 6, 0, 1, 1, 1);
+    y += 8.4; s *= .86;
+  }
+  part(g, geo.cyl8, M.gold, 0, y, 0, .4, 12, .4);
+  if (o.hall) {
+    part(g, geo.boxB, red, 34, b, 0, 34, 10, 22);
+    part(g, new R.CylinderGeometry(6, 26, 9, 4, 1).rotateY(Math.PI / 4).translate(0, 4.5, 0), rf, 34, b + 10, 0, 1, 1, .72);
+  }
+  scene.add(g);
+  addBox(x, z, o.size * .45, o.size * .45, y - b + 10).holy = true;
+  if (o.hall) addBox(x + 34, z, 19, 13, 20).holy = true;
+  return g;
+};
+/* Schrein mit großem Torii (Gotteshaus) */
+const shrine = (x, z, o) => {
+  const g = new R.Group(), b = G(x, z) - .5, red = mat(0xc2362a), wood = mat(0x7a5a3a), rf = mat(0x4a5a4a);
+  g.position.set(x, 0, z);
+  part(g, geo.boxB, wood, 0, b, 0, o.size, 9, o.size * .7);
+  part(g, new R.CylinderGeometry(4, o.size * .75, 8, 4, 1).rotateY(Math.PI / 4).translate(0, 4, 0), rf, 0, b + 9, 0, 1, 1, .75);
+  for (const s of [1, -1]) part(g, geo.cyl8, red, s * 7, b, o.size * .9, .9, 16, .9);
+  part(g, geo.box, red, 0, b + 15, o.size * .9, 20, 1.2, 1.4); part(g, geo.box, red, 0, b + 12.5, o.size * .9, 16, .8, .9);
+  scene.add(g); addBox(x, z, o.size / 2 + 1, o.size * .35 + 1, 20).holy = true;
+  return g;
+};
+const LMB = {
+  mosque: l => mosque(...LM[l.at], l.w, l.r, l.mins, M[l.col] || M.white),
+  church: l => church(...LM[l.at], l), temple: l => temple(...LM[l.at], l), palace: l => palace(...LM[l.at], l),
+  pagoda: l => pagoda(...LM[l.at], l), shrine: l => shrine(...LM[l.at], l), landwall: () => {}
+};
+for (const l of CITY.landmarks) LMB[l.type](l);
 
 /* Theodosianische Landmauern */
-{
+if (CITY.landmarks.some(l => l.type === 'landwall')) {
   const x0 = -1000, z0 = hornZ(x0) + hornW(x0) + 6, z1 = 630;
   for (let z = z0; z < z1; z += 24) {
     const h = G(x0, z);
@@ -291,7 +374,7 @@ let cityWalls = null, cityRoofs = null;
     if (keepClear.some(([kx, kz, r]) => (jx - kx) ** 2 + (jz - kz) ** 2 < r * r)) continue;
     const w = 7 + srand() * 5, dd = 7 + srand() * 5, h0 = G(jx, jz);
     if (Math.abs(G(jx + 6, jz) - G(jx - 6, jz)) + Math.abs(G(jx, jz + 6) - G(jx, jz - 6)) > 7) continue;
-    const ht = 5 + srand() * 6 + d * 5 + (srand() < .08 ? 6 : 0);
+    const ht = (5 + srand() * 6 + d * 5 + (srand() < .08 ? 6 : 0)) * CITY.house.hMul;
     list.push([jx, jz, w, dd, ht, h0]);
     const hb = addBox(jx, jz, w / 2, dd / 2, ht, h0);
     hb.house = { i: list.length - 1, x: jx, z: jz, w, d: dd, h: ht, b: h0, heat: 0, burn: 0, dead: false, box: hb };
@@ -300,13 +383,12 @@ let cityWalls = null, cityRoofs = null;
   const N = list.length;
   const walls = new R.InstancedMesh(geo.boxB, cityMat.wall, N);
   const roofs = new R.InstancedMesh(new R.ConeGeometry(.78, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), cityMat.roof, N);
-  const pal = [0xeadcc2, 0xe5c89e, 0xd8b088, 0xf2e8d8, 0xd2a888, 0xe9d2b6, 0xa8785a, 0xc98f6a, 0xf0dcc8].map(C);
-  const rp = [0xb5532f, 0xa84a2a, 0xc0603a, 0x9a4a30].map(C);
+  const HS = CITY.house, pal = HS.pal.map(C), rp = HS.roofs.map(C);
   const o = new R.Object3D();
   list.forEach(([x, z, w, d, h, b], i) => {
     o.position.set(x, b - 1.5, z); o.scale.set(w, h + 1.5, d); o.rotation.set(0, 0, 0); o.updateMatrix(); walls.setMatrixAt(i, o.matrix);
     walls.setColorAt(i, pick(pal));
-    o.position.y = b + h; o.scale.set(w * 1.1, 2.5 + w * .2, d * 1.1); o.updateMatrix(); roofs.setMatrixAt(i, o.matrix);
+    o.position.y = b + h; o.scale.set(w * HS.over, (2.5 + w * .2) * HS.roofK, d * HS.over); o.updateMatrix(); roofs.setMatrixAt(i, o.matrix);
     roofs.setColorAt(i, pick(rp));
   });
   walls.castShadow = walls.receiveShadow = roofs.castShadow = roofs.receiveShadow = true;
@@ -376,7 +458,7 @@ const burst = (x, y, z, n, spd, big) => {
 };
 /* Laternen (leuchten nachts) */
 const lanterns = (() => {
-  for (const k of ['galata', 'sophia', 'blue', 'sulei', 'topkapi', 'kaserne', 'bazaar', 'tavern']) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, r = 30; const x = LM[k][0] + Math.cos(a) * r, z = LM[k][1] + Math.sin(a) * r; if (H(x, z) > 1) lanternPos.push(x, G(x, z) + 4, z); }
+  for (const k of CITY.lanternAt) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, r = 30; const x = LM[k][0] + Math.cos(a) * r, z = LM[k][1] + Math.sin(a) * r; if (H(x, z) > 1) lanternPos.push(x, G(x, z) + 4, z); }
   const n = lanternPos.length / 3, g = new R.BufferGeometry();
   const cs = new Float32Array(n * 4), sz = new Float32Array(n).fill(5);
   for (let i = 0; i < n; i++) cs.set([1, .72, .35, 0], i * 4);
@@ -392,7 +474,7 @@ const gulls = [];
   const gg = new R.BufferGeometry();
   gg.setAttribute('position', new R.Float32BufferAttribute([0, 0, 0, -1.2, .3, .3, 0, 0, .4, 0, 0, 0, 1.2, .3, .3, 0, 0, .4], 3)); gg.computeVertexNormals();
   const gm = new R.MeshBasicMaterial({ color: 0x2a2a2a, side: R.DoubleSide });
-  for (let i = 0; i < 26; i++) { const m = new R.Mesh(gg, gm); m.layers.set(1); scene.add(m); gulls.push({ m, cx: rnd(100, 700), cz: rnd(-400, 600), r: rnd(20, 70), y: rnd(15, 45), a: rnd(0, 6), s: rnd(.4, .8) * (Math.random() < .5 ? 1 : -1) }); }
+  for (let i = 0; i < 26; i++) { const m = new R.Mesh(gg, gm); m.layers.set(1); scene.add(m); gulls.push({ m, cx: rnd(CITY.gulls[0], CITY.gulls[1]), cz: rnd(CITY.gulls[2], CITY.gulls[3]), r: rnd(20, 70), y: rnd(15, 45), a: rnd(0, 6), s: rnd(.4, .8) * (Math.random() < .5 ? 1 : -1) }); }
 }
 
 /* ---------- Tageszeit ---------- */
