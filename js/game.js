@@ -42,7 +42,7 @@ const fresh = () => ({
   era: 1, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'tp'
+  tg: {}, cam: 'tp', burnt: []
 });
 let S = fresh();
 let mode = 'menu';           /* menu | foot | fly | crash | msg */
@@ -157,7 +157,7 @@ if (coarse) document.documentElement.classList.add('coarse');
   const lend = e => { if (e.pointerId === lid) { lid = null; look.drag = false; } };
   lk.addEventListener('pointerup', lend); lk.addEventListener('pointercancel', lend);
 }
-let runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true;
+let runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true, sysOpen = false;
 const IC = {
   fire: '<path d="M12 2.5c.8 3.6 5.5 5.6 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.8 1.6-4.3 2.2-6.6 1.6 1.1 2.6 2.8 2.6 4.7 1.2-2.3 1.4-5.4.7-8.9z"/>',
   turbo: '<path d="M6 17l6-5-6-5M13 17l6-5-6-5"/>',
@@ -170,6 +170,8 @@ const IC = {
   cam: '<path d="M3.5 8h3.5l2-3h6l2 3h3.5v11h-17z"/><circle cx="12" cy="13" r="3.5"/>',
   map: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5V20"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
   snd: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 9a4 4 0 0 1 0 6"/>',
   mute: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 9.5l5 5M20.5 9.5l-5 5"/>'
 };
@@ -178,7 +180,7 @@ const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const buildButtons = () => {
   const L = dL();
   const set = mode === 'fly'
-    ? [['p0', 'fire', 'Feuer', 'Space', 1], ['p1', 'turbo', 'Turbo', 'ShiftLeft', 1], L >= 3 && ['p2', 'ball', 'Feuerball', 'KeyR'], L >= 7 && ['p3', 'roar', 'Brüllen', 'KeyT'], ['pill', 'land', 'Landen', 'KeyE']]
+    ? [['p0', 'fire', 'Feuer', 'Space', 1], ['p1', 'turbo', 'Turbo', 'ShiftLeft', 1], L >= 3 && ['p2', 'ball', 'Feuerball', 'KeyR'], L >= 7 && ['p3', 'roar', 'Brüllen', 'KeyT']]
     : [['p0', 'act', ctxLabel || 'Aktion', 'KeyE'], ['p1', 'turbo', 'Rennen', 'run'], ['p2', 'eye', 'Beobachten', 'KeyQ', 1], ['p3', 'call', 'Drache rufen', 'KeyF']];
   const k = mode + L + ctxLabel;
   if (k !== tbKey) {
@@ -193,20 +195,21 @@ const buildButtons = () => {
       ui.tbtns.append(el);
     }
   }
-  const ctx = ui.tbtns.querySelector(mode === 'fly' ? '.pill' : '.p0');
+  const ctx = mode === 'foot' && ui.tbtns.querySelector('.p0');
   if (ctx) ctx.classList.toggle('dim', !ctxOk);
   /* Systemknöpfe oben rechts (auch mit Maus bedienbar) */
-  const sk = mode + (sfx.on ? 1 : 0);
+  /* Ein Menüknopf unter der Karte klappt Kamera, Karte, Pause und Ton auf */
+  const sk = mode + (sfx.on ? 1 : 0) + (sysOpen ? 'o' : '');
   if (sk !== sysKey) {
-    sysKey = sk; ui.sys.innerHTML = '';
-    const sysB = [mode === 'fly' && ['cam', 'Kamera wechseln (V)', 'KeyV'], ['map', 'Karte (M)', 'KeyM'], ['pause', 'Pause (P)', 'KeyP'], [sfx.on ? 'snd' : 'mute', 'Ton an/aus (N)', 'KeyN']];
+    sysKey = sk; ui.sys.innerHTML = ''; ui.sys.classList.toggle('open', sysOpen);
+    const sysB = [['menu', sysOpen ? 'Menü zuklappen' : 'Menü', 'menu'], ...(sysOpen ? [mode === 'fly' && ['cam', 'Kamera wechseln (V)', 'KeyV'], ['map', 'Karte (M)', 'KeyM'], ['pause', 'Pause (P)', 'KeyP'], [sfx.on ? 'snd' : 'mute', 'Ton an/aus (N)', 'KeyN']] : [])];
     for (const b of sysB.filter(Boolean)) {
-      const el = document.createElement('div'); el.className = 'ib'; el.innerHTML = svg(b[0]); el.title = b[1];
-      el.onpointerdown = e => { e.stopPropagation(); onPress(b[2]); }; ui.sys.append(el);
+      const el = document.createElement('div'); el.className = 'ib' + (b[2] === 'menu' ? ' menu' + (sysOpen ? ' on' : '') : ''); el.innerHTML = svg(sysOpen && b[2] === 'menu' ? 'close' : b[0]); el.title = b[1];
+      el.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); sysOpen = b[2] === 'menu' ? !sysOpen : false; if (b[2] !== 'menu') onPress(b[2]); buildButtons(); }; ui.sys.append(el);
     }
     /* Tastenleiste für Laptop/PC */
     const kl = mode === 'fly'
-      ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['E', 'Landen'], ['Maus ziehen', 'Umsehen']]
+      ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['E', 'Landen'], ['V', 'Kamera'], ['M', 'Karte']]
       : [['W A S D', 'Laufen'], ['E', 'Aktion'], ['Q halten', 'Beobachten'], ['Shift', 'Rennen'], ['F', 'Drache rufen'], ['Maus ziehen', 'Kamera']];
     ui.keyl.innerHTML = kl.filter(Boolean).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   }
@@ -292,6 +295,7 @@ const captured = () => {
     ? 'Die Wachen haben dich gefasst und in den Kerker geworfen. In der Nacht schließt dein Informant die Zelle auf. Die Wachen kennen jetzt aber dein Gesicht.'
     : `Die Wachen haben dich gefasst. Nach Stunden im Kerker kannst du fliehen, doch sie haben dir ${lost} Gold abgenommen und kennen jetzt dein Gesicht. Eine Verkleidung hilft.`, 'Gefangen genommen');
 };
+const nearDragon = p => Math.hypot(p.x - dragon.pos.x, p.z - dragon.pos.z) < 6 + D.size * 4 && Math.abs(p.y - dragon.pos.y) < 30;
 const mount = () => {
   if (S.wounded > 0) { toast(`Dein Drache ist verletzt (${Math.ceil(S.wounded)} s Ruhe)`); return; }
   mode = 'fly'; dragon.state = 'ridden'; dragon.pitch = .5; dragon.speed = D.speed * .6; dragon.pos.y += 2;
@@ -300,9 +304,10 @@ const mount = () => {
   sfx.tone(120, 240, .5, 'sawtooth', .08);
 };
 const dismount = () => {
-  const g = H(dragon.pos.x, dragon.pos.z);
-  if (dragon.pos.y - Math.max(g, 0) > 14 * D.size + 4) { toast('Zu hoch zum Landen, geh tiefer'); return; }
-  if (g < .8) { toast('Über Wasser kannst du nicht landen'); return; }
+  const sH = surfaceH(dragon.pos.x, dragon.pos.z);
+  if (dragon.pos.y - sH > 14 * D.size + 4) { toast('Zu hoch zum Landen, geh tiefer'); return; }
+  if (sH < .8) { toast('Über Wasser kannst du nicht landen'); return; }
+  dragon.pos.y = sH; landT = 0;
   dragon.state = 'landed'; dragon.pitch = 0; dragon.roll = 0; mode = 'foot'; tbKey = '';
   const rx = Math.cos(dragon.yaw) * 5 * D.size, rz = -Math.sin(dragon.yaw) * 5 * D.size;
   rider.pos.set(dragon.pos.x + rx, 0, dragon.pos.z + rz); rider.pos.y = G(rider.pos.x, rider.pos.z);
@@ -322,7 +327,7 @@ const interact = () => {
   if (mode === 'fly') { dismount(); return; }
   if (mode !== 'foot') return;
   const p = rider.pos;
-  if (dragon.state === 'landed' && p.distanceTo(dragon.pos) < 6 + D.size * 4) { mount(); return; }
+  if (dragon.state === 'landed' && nearDragon(p)) { mount(); return; }
   if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) { shop(); return; }
   if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) { spy(); return; }
   if (atLair(p)) { rest(); return; }
@@ -506,7 +511,7 @@ const startGame = cont => {
   D = dStats(dL()); S.dhp = Math.min(S.dhp, D.hp); S.dst = Math.min(S.dst, D.st); S.dfire = Math.min(S.dfire, D.fire);
   dragon.pos.y = G(dragon.pos.x, dragon.pos.z); rider.pos.y = G(rider.pos.x, rider.pos.z);
   dragon.state = 'landed'; dragon.yaw = -2.4; dragon.pitch = dragon.roll = 0; rider.g.visible = true;
-  applyTargets(); syncNPCs();
+  applyTargets(); applyHouses(); syncNPCs();
   mode = 'foot'; tbKey = ''; camYaw = dragon.yaw + .8;
   show(ui.menu, 0); show(ui.hud, 1);
   ui.log.innerHTML = '';
@@ -700,14 +705,14 @@ const updateFoot = dt => {
   }
 };
 
-const steerFlight = (dt, turn, pin, boost) => {
+const steerFlight = (dt, turn, pin, boost, slow = 1) => {
   const d = dragon;
   d.yaw += turn * 1.35 * dt;
   d.roll += (turn * .8 - d.roll) * Math.min(1, dt * 4);
   d.pitch += (pin * .85 - d.pitch) * Math.min(1, dt * 2.4);
   if (d.pos.y > 330 && d.pitch > -.2) d.pitch -= dt * 1.5;
   const target = (boost ? D.speed * 1.75 : D.speed) - Math.sin(d.pitch) * 24;
-  d.speed += (Math.max(14, target) - d.speed) * Math.min(1, dt * 1.5);
+  d.speed += (Math.max(14 * slow, target * slow) - d.speed) * Math.min(1, dt * (slow < 1 ? 2.2 : 1.5));
   d.fwd.set(-Math.sin(d.yaw) * Math.cos(d.pitch), Math.sin(d.pitch), -Math.cos(d.yaw) * Math.cos(d.pitch));
   d.vel.copy(d.fwd).multiplyScalar(d.speed);
   d.pos.addScaledVector(d.vel, dt);
@@ -730,30 +735,53 @@ const updateFly = (dt, L) => {
   const firing = keys.Space && !fireLock;
   S.dst = clamp(S.dst - dt * (.9 + Math.max(0, d.pitch) * 3 + (boost ? 6 : 0)), 0, D.st);
   S.dfire = clamp(S.dfire + dt * (firing ? -12 : 7), 0, D.fire);
-  steerFlight(dt, turn, pin, boost);
+  /* Nah am Boden oder an einem Dach: ohne Turbo und ohne Hochziehen bremst er sanft ab, je tiefer desto langsamer */
+  const clear = 2.2 * D.size;
+  const sH0 = surfaceH(d.pos.x, d.pos.z), hgt0 = d.pos.y - sH0, landable = sH0 > .8;
+  const calm = !boost && !firing && pin < .1;
+  const slow = calm && landable ? clamp((hgt0 - clear) / (9 * D.size), .3, 1) : 1;
+  steerFlight(dt, turn, pin, boost, slow);
   addXP('d', dt * .4);
-  /* Boden & Gebäude */
-  const g = H(d.pos.x, d.pos.z), clear = 2.2 * D.size;
+  /* Boden & Gebäude: über Dächer gleitet er hinweg, nur harte Stöße tun weh */
+  const g = H(d.pos.x, d.pos.z);
   if (d.pos.y < Math.max(g, 0) + clear) {
     if (g > .5) {
-      if (d.fwd.y * d.speed < -7) { hurtDragon(12); burst(d.pos.x, g + 1, d.pos.z, 14, 14, false); sfx.boom(.8, 300, .6); d.pitch = .45; }
-      d.pos.y = g + clear; if (d.pitch < 0) d.pitch = .1;
+      if (d.fwd.y * d.speed < -11) { hurtDragon(8); burst(d.pos.x, g + 1, d.pos.z, 14, 14, false); sfx.boom(.8, 300, .6); d.pitch = .35; }
+      d.pos.y = g + clear; if (d.pitch < 0) d.pitch *= .3;
     } else { d.pos.y = clear; if (d.pitch < 0) d.pitch *= .5; if (Math.random() < .6) smoke.emit(d.pos.x + rnd(-3, 3), .5, d.pos.z + rnd(-3, 3), rnd(-4, 4), rnd(4, 9), rnd(-4, 4), .8, 2, 6, [.85, .92, 1], [.7, .85, 1], .7, { drag: 1 }); }
   }
-  const bl = boxes.get(Math.floor(d.pos.x / CELL) + ',' + Math.floor(d.pos.z / CELL));
-  if (bl) for (const b of bl) {
-    if (Math.abs(d.pos.x - b.x) < b.hw + 1 && Math.abs(d.pos.z - b.z) < b.hd + 1 && d.pos.y < g + b.h + 1) {
-      hurtDragon(10); d.pos.y = g + b.h + 2; d.pitch = .5; burst(d.pos.x, d.pos.y, d.pos.z, 10, 12, false); break;
-    }
+  // Vorausschauen: steht ein Haus im Weg, hebt er sich rechtzeitig darüber
+  const hx = -Math.sin(d.yaw), hz = -Math.cos(d.yaw);
+  let ahead = 0;
+  for (const k of [4, 9, 15]) { const b = houseAt(d.pos.x + hx * k * D.size, d.pos.z + hz * k * D.size); if (b) ahead = Math.max(ahead, (b.base != null ? b.base : g) + b.h + clear); }
+  if (ahead > d.pos.y) { d.pos.y += Math.min(ahead - d.pos.y, dt * (14 + d.speed * .6)); if (d.pitch < .05) d.pitch += (0.05 - d.pitch) * Math.min(1, dt * 4); }
+  const sb = houseAt(d.pos.x, d.pos.z), hard = bl0(d.pos);
+  if (sb) {
+    const top = (sb.base != null ? sb.base : g) + sb.h + clear;
+    if (d.pos.y < top - 6 && d.speed > D.speed * 1.2) { hurtDragon(4); burst(d.pos.x, d.pos.y, d.pos.z, 8, 10, false); }
+    if (d.pos.y < top) { d.pos.y += Math.min(top - d.pos.y, Math.max(dt * 30, (top - d.pos.y) * .5)); if (d.pitch < 0) d.pitch *= .3; }
+  } else if (hard) { /* Wahrzeichen und Mauern bleiben hart */
+    const b = hard; hurtDragon(10); d.pos.y = g + b.h + 2; d.pitch = .5; burst(d.pos.x, d.pos.y, d.pos.z, 10, 12, false);
   }
+  /* Automatisch landen: sanft und langsam auf Boden oder Dach zusteuern */
+  const sH = surfaceH(d.pos.x, d.pos.z), hgt = d.pos.y - sH;
+  if (calm && sH > .8 && hgt < clear + 1.5 && d.speed < D.speed * .55) landT += dt * (pin < -.1 ? 1.6 : 1); else landT = Math.max(0, landT - dt * 2);
+  if (landT > .6) { landT = 0; dismount(); return false; }
+  /* Hals senken: im Tiefflug zielt das Feuer schräg nach unten auf Dächer und Ziele vor ihm */
+  let want = 0;
+  { const L2 = 24 * D.size, ax = d.pos.x + hx * L2, az = d.pos.z + hz * L2;
+    const drop = d.pos.y - surfaceH(ax, az);
+    if (drop < 90) want = clamp(Math.atan2(drop, L2) + d.pitch, 0, 1.1) * clamp((90 - drop) / 30, 0, 1); }
+  d.aim += (want - d.aim) * Math.min(1, dt * 4);
   /* Feuer speien */
   if (firing) {
     d.g.updateMatrixWorld();
     mouthPos(mouth);
     const n = coarse ? 5 : 7;
+    const fp = d.pitch - d.aim, fdx = -Math.sin(d.yaw) * Math.cos(fp), fdy = Math.sin(fp), fdz = -Math.cos(d.yaw) * Math.cos(fp);
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd + rnd(0, 20);
-      const vx = d.fwd.x * s + d.vel.x + rnd(-6, 6), vy = d.fwd.y * s + d.vel.y + rnd(-6, 6), vz = d.fwd.z * s + d.vel.z + rnd(-6, 6), o = rnd(0, .03);
+      const vx = fdx * s + d.vel.x + rnd(-6, 6), vy = fdy * s + d.vel.y + rnd(-6, 6), vz = fdz * s + d.vel.z + rnd(-6, 6), o = rnd(0, .03);
       fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.5, .75), .8 * D.size, rnd(7, 11) * D.size, F0, F1, 1, { drag: 1.6, rise: 9, dmg: 1 });
     }
   }
@@ -763,12 +791,14 @@ const updateFly = (dt, L) => {
   if (tired) ui.hint.textContent = 'Dein Drache ist erschöpft! Lande, um Kraft zu sammeln.';
   return firing;
 };
-let fireLock = false;
+let fireLock = false, landT = 0;
+const bl0 = p => { const l = boxes.get(Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL)); if (l) for (const b of l) if (!b.house && Math.abs(p.x - b.x) < b.hw + 1 && Math.abs(p.z - b.z) < b.hd + 1 && p.y < H(p.x, p.z) + b.h + 1) return b; return null; };
+const houseAt = (x, z) => { const b = boxAt(x, z); return b && b.house ? b : null; };
 
 const dragonAI = dt => {
   const d = dragon;
   if (d.state === 'landed') {
-    d.pos.y = G(d.pos.x, d.pos.z);
+    d.pos.y = surfaceH(d.pos.x, d.pos.z);
     const lair = atLair(d.pos);
     S.dhp = Math.min(D.hp, S.dhp + dt * (lair ? 6 : 2));
     S.dst = Math.min(D.st, S.dst + dt * (lair ? 12 : 8));
@@ -784,7 +814,7 @@ const dragonAI = dt => {
         d.yaw += clamp(w, -1.5 * dt, 1.5 * dt);
         const sp = clamp((dist - 12) * .4, 2, 7) * d.size * (Math.abs(w) > 1 ? .4 : 1);
         const nx = d.pos.x - Math.sin(d.yaw) * sp * dt, nz = d.pos.z - Math.cos(d.yaw) * sp * dt;
-        if (H(nx, nz) > 1) { d.pos.x = nx; d.pos.z = nz; d.pos.y = G(nx, nz); d.walk = sp / (4 * d.size); }
+        if (H(nx, nz) > 1 && !boxAt(nx, nz)) { d.pos.x = nx; d.pos.z = nz; d.pos.y = G(nx, nz); d.walk = sp / (4 * d.size); }
       }
     }
   } else if (d.state === 'coming') {
@@ -824,7 +854,7 @@ const animateDragon = (dt, firing) => {
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
   d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5);
-  const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing, d.state === 'landed' ? d.walk || 0 : 0);
+  const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing, d.state === 'landed' ? d.walk || 0 : 0, mode === 'fly' ? d.aim : 0);
   const amp = (gliding ? .1 : .6) * (1 - d.fold), f = Math.sin(d.flap);
   d.g.position.copy(d.pos);
   if (flying) d.g.position.y -= f * .3 * d.size; else d.g.position.y += 1.5 * d.size;
@@ -876,6 +906,55 @@ const updateNPCs = dt => {
   }
 };
 
+/* ---------- Häuser in Brand stecken ---------- */
+const burning = [], hM = new R.Matrix4(), hP = new R.Vector3(), hQ = new R.Quaternion(), hS = new R.Vector3(), CHAR = new R.Color(0x2b2420);
+const heatHouse = h => {
+  h.heat = Math.max(0, h.heat - (T - (h.hT || 0)) * 4) + 1; h.hT = T;
+  if (h.heat > 14) igniteHouse(h);
+};
+const igniteHouse = (h, quiet) => {
+  if (h.burn > 0 || h.dead || burning.length >= 40) return;
+  h.burn = .001; burning.push(h);
+  if (quiet) return;
+  addXP('d', 1.5); S.alarm = clamp(S.alarm + .5, 0, 100);
+  if (!S.fireLog) { S.fireLog = true; log('Die Häuser brennen! In der Stadt bricht Panik aus.'); }
+};
+const charHouse = (h, silent) => {
+  if (!h.orig) {
+    const c = new R.Color(); cityWalls.getColorAt(h.i, c);
+    const mw = new R.Matrix4(), mr = new R.Matrix4(); cityWalls.getMatrixAt(h.i, mw); cityRoofs.getMatrixAt(h.i, mr);
+    h.orig = { c, mw, mr };
+  }
+  h.dead = true; h.burn = 0; h.heat = 0; h.box.h = h.h * .55;
+  h.orig.mw.decompose(hP, hQ, hS); hS.y = h.h * .55 + 1.5; hM.compose(hP, hQ, hS); cityWalls.setMatrixAt(h.i, hM);
+  hM.makeScale(0, 0, 0); cityRoofs.setMatrixAt(h.i, hM);
+  cityWalls.setColorAt(h.i, CHAR);
+  cityWalls.instanceMatrix.needsUpdate = cityRoofs.instanceMatrix.needsUpdate = true; cityWalls.instanceColor.needsUpdate = true;
+  if (!silent && !S.burnt.includes(h.i)) S.burnt.push(h.i);
+};
+const applyHouses = () => {
+  burning.length = 0;
+  for (const h of houses) if (h.orig && (h.dead || h.burn)) {
+    cityWalls.setMatrixAt(h.i, h.orig.mw); cityRoofs.setMatrixAt(h.i, h.orig.mr); cityWalls.setColorAt(h.i, h.orig.c);
+    h.dead = false; h.burn = 0; h.heat = 0; h.box.h = h.h;
+  }
+  for (const h of houses) h.burn = 0;
+  cityWalls.instanceMatrix.needsUpdate = cityRoofs.instanceMatrix.needsUpdate = true; cityWalls.instanceColor.needsUpdate = true;
+  for (const i of S.burnt || []) if (houses[i]) charHouse(houses[i], true);
+};
+const updateHouses = dt => {
+  for (let i = burning.length - 1; i >= 0; i--) {
+    const h = burning[i]; h.burn += dt;
+    const top = h.b + h.h, k = h.burn < 1.5 ? h.burn / 1.5 : h.burn > 11 ? (14 - h.burn) / 3 : 1;
+    if (Math.random() < .85 * k) fire.emit(h.x + rnd(-h.w, h.w) * .4, top + rnd(-3, 2), h.z + rnd(-h.d, h.d) * .4, rnd(-1, 1), rnd(5, 10), rnd(-1, 1), rnd(.6, 1.1), 3, rnd(7, 11), F0, F1, .9, { rise: 6 });
+    if (Math.random() < .3 * k) smoke.emit(h.x, top + 4, h.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 24, SM0, SM1, .5, { rise: 2, fin: .1 });
+    if (h.burn > 3 && Math.random() < dt * .22) {
+      const a = Math.random() * 6.283, n = houseAt(h.x + Math.cos(a) * 15, h.z + Math.sin(a) * 15);
+      if (n && n.house !== h) igniteHouse(n.house, true);
+    }
+    if (h.burn > 14) { burning.splice(i, 1); charHouse(h); }
+  }
+};
 const updateCombat = (dt, firing) => {
   const dp = dragon.pos, flyingAtCity = mode === 'fly';
   stunT -= dt;
@@ -891,9 +970,11 @@ const updateCombat = (dt, firing) => {
     }
     if (!pt.dmg) continue;
     for (const s of ships) if (!s.dead && (pt.x - s.x) ** 2 + (pt.z - s.z) ** 2 < 90 && pt.y < 22) { damageShip(s, D.fireDmg); pt.dmg = 0; break; }
+    if (pt.dmg) { const hb = houseAt(pt.x, pt.z); if (hb && !hb.house.dead && pt.y < hb.house.b + hb.h + 4) { heatHouse(hb.house); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; } }
     if (!pt.dmg || Math.random() > .1) continue;
     for (const n of npcs) if (n.state !== 'flee' && Math.abs(pt.x - n.x) < 8 && Math.abs(pt.z - n.z) < 8) { n.state = 'flee'; n.t = 5; }
   }
+  updateHouses(dt);
   /* Geschütze */
   const E = ERA_GUN[S.era];
   for (const t of targets) {
@@ -1020,7 +1101,7 @@ const updateHUD = (dt, firing) => {
   /* Hinweise */
   if (mode === 'foot') {
     const p = rider.pos; let h = '';
-    if (dragon.state === 'landed' && p.distanceTo(dragon.pos) < 6 + D.size * 4) h = S.wounded > 0 ? 'Dein Drache ruht sich aus' : 'E: Aufsteigen';
+    if (dragon.state === 'landed' && nearDragon(p)) h = S.wounded > 0 ? 'Dein Drache ruht sich aus' : 'E: Aufsteigen';
     else if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) h = 'E: Mit dem Händler reden';
     else if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) h = 'E: Mit dem Fremden reden';
     else if (atLair(p)) h = 'E: Im Hort rasten';
@@ -1033,7 +1114,7 @@ const updateHUD = (dt, firing) => {
   } else if (mode === 'fly' && !ui.hint.textContent.startsWith('Dein Drache ist erschöpft') && !ui.hint.textContent.startsWith('Zu weit')) {
     const hgt = dragon.pos.y - G(dragon.pos.x, dragon.pos.z);
     ctxOk = hgt < 14 * D.size + 4 && H(dragon.pos.x, dragon.pos.z) > .8;
-    ui.hint.textContent = ctxOk ? (coarse ? 'Landen möglich' : 'E: Landen') : '';
+    ui.hint.textContent = ctxOk && dragon.pos.y - surfaceH(dragon.pos.x, dragon.pos.z) < 6 * D.size + 3 ? (coarse ? 'Sanft tiefer: Landung' : 'Sanft tiefer oder E: Landen') : '';
   }
   ui.prog.classList.toggle('on', obsP > 0 && mode === 'foot'); bar(ui.progb, obsP);
   hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;

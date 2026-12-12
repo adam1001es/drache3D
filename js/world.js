@@ -175,12 +175,25 @@ const TS = 3400, TN = coarse ? 220 : 280;
 /* ---------- Kollision (Gebäude) ---------- */
 const boxes = new Map();
 const CELL = 30;
-const addBox = (x, z, hw, hd, h = 99) => {
-  const b = { x, z, hw, hd, h };
+const addBox = (x, z, hw, hd, h = 99, base = null) => {
+  const b = { x, z, hw, hd, h, base };
   for (let i = Math.floor((x - hw) / CELL); i <= Math.floor((x + hw) / CELL); i++)
     for (let j = Math.floor((z - hd) / CELL); j <= Math.floor((z + hd) / CELL); j++) {
       const k = i + ',' + j; if (!boxes.has(k)) boxes.set(k, []); boxes.get(k).push(b);
     }
+  return b;
+};
+/* Gebäude unter einem Punkt (für Dächer: Landen, Tiefflug, Feuer) */
+const boxAt = (x, z) => {
+  const l = boxes.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL));
+  if (l) for (const b of l) if (Math.abs(x - b.x) < b.hw && Math.abs(z - b.z) < b.hd) return b;
+  return null;
+};
+/* Höhe der begehbaren/landbaren Oberfläche: Boden oder Dach */
+const surfaceH = (x, z) => {
+  const g = G(x, z), b = boxAt(x, z);
+  if (!b || b.h > 90) return g;
+  return Math.max(g, (b.base != null ? b.base : g) + b.h + (b.house && !b.house.dead ? 1.2 : 0));
 };
 const collide = (p, r) => {
   const l = boxes.get(Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL));
@@ -267,6 +280,8 @@ const cityMat = { wall: mat(0xffffff, { flatShading: false, map: TEX.wall, emiss
 const ROAD = 60;
 const onRoad = v => { const m = ((v % ROAD) + ROAD) % ROAD; return m < 7 || m > ROAD - 7; };
 const lanternPos = [];
+const houses = [];
+let cityWalls = null, cityRoofs = null;
 {
   const list = [];
   for (let x = -1100; x < 1200; x += 14) for (let z = -800; z < 720; z += 14) {
@@ -278,7 +293,9 @@ const lanternPos = [];
     if (Math.abs(G(jx + 6, jz) - G(jx - 6, jz)) + Math.abs(G(jx, jz + 6) - G(jx, jz - 6)) > 7) continue;
     const ht = 5 + srand() * 6 + d * 5 + (srand() < .08 ? 6 : 0);
     list.push([jx, jz, w, dd, ht, h0]);
-    addBox(jx, jz, w / 2, dd / 2, ht);
+    const hb = addBox(jx, jz, w / 2, dd / 2, ht, h0);
+    hb.house = { i: list.length - 1, x: jx, z: jz, w, d: dd, h: ht, b: h0, heat: 0, burn: 0, dead: false, box: hb };
+    houses.push(hb.house);
   }
   const N = list.length;
   const walls = new R.InstancedMesh(geo.boxB, cityMat.wall, N);
@@ -294,6 +311,7 @@ const lanternPos = [];
   });
   walls.castShadow = walls.receiveShadow = roofs.castShadow = roofs.receiveShadow = true;
   scene.add(walls, roofs);
+  cityWalls = walls; cityRoofs = roofs;
 }
 /* Bäume außerhalb der Stadt */
 {

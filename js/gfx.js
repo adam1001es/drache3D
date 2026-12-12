@@ -246,7 +246,7 @@ const rideView = on => {
   if (r) rideFlap.value = -Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .45);
   return !!r;
 };
-const poseModel = (dt, fly, glide, firing, walk = 0) => {
+const poseModel = (dt, fly, glide, firing, walk = 0, aim = 0) => {
   const d = dragon;
   if (!rig || !rig.model) return false;
   const m = rig.cfg, P = m.pitch;
@@ -257,8 +257,9 @@ const poseModel = (dt, fly, glide, firing, walk = 0) => {
   const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly;
   for (const [b, ax, kf, kp] of m.wings) turn(b, ax, kf * fly + kp * flap);
   const breathe = Math.sin(T * 1.3) * .04;
-  turn(m.neck, P, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0));
-  turn(m.head, P, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08);
+  const ds = m.aimSign || 1;
+  turn(m.neck, P, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0) + ds * aim * .75);
+  turn(m.head, P, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08 + ds * aim * .45);
   turn(m.head, Y, (1 - fly) * Math.sin(T * .35) * .3);
   for (const l of m.legs) turn(l, P, fly * 1.0);
   m.tail.forEach((t, i) => { turn(t, Y, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, P, fly * -.06); });

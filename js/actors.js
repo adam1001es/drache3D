@@ -9,7 +9,7 @@ const DM = {
 const dragon = {
   g: new R.Group(), body: new R.Group(), head: new R.Group(), wings: [], tail: [], legs: [],
   pos: new R.Vector3(), vel: new R.Vector3(), fwd: new R.Vector3(0, 0, -1), yaw: 0, pitch: 0, roll: 0, speed: 0, flap: 0, size: 1,
-  state: 'landed', fold: 1
+  state: 'landed', fold: 1, aim: 0
 };
 dragon.g.rotation.order = 'YXZ';
 dragon.g.add(dragon.body);
