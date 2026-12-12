@@ -604,6 +604,7 @@ heroRow.onclick = e => {
 })();
 ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
 addEventListener('pointerdown', () => { if (sfx.ac) sfx.ac.resume(); });
+$('msub').textContent = `${CITY.name} · ${['Die erste', 'Die zweite', 'Die dritte', 'Die vierte', 'Die letzte'][CITY_ORDER.indexOf(CITY.id)]} Stadt`;
 try { if (sessionStorage.getItem('drache3d-go')) { sessionStorage.removeItem('drache3d-go'); ui.bCont.textContent = `Ankunft in ${CITY.name}`; } } catch (e) {}
 if (hasSave()) ui.bCont.hidden = false;
 const togglePause = () => {
@@ -1106,7 +1107,7 @@ const updateCombat = (dt, firing) => {
     for (const s of ships) if (!s.dead && (pt.x - s.x) ** 2 + (pt.z - s.z) ** 2 < 90 && pt.y < 22) { damageShip(s, D.fireDmg); pt.dmg = 0; break; }
     if (pt.dmg) {
       const hb = boxAt(pt.x, pt.z);
-      if (hb && hb.holy) { if (pt.y < G(pt.x, pt.z) + hb.h + 6) { pt.dmg = 0; pt.l = Math.min(pt.l, .15); continue; } }   // Moscheen und Kirchen bleiben unversehrt
+      if (hb && hb.holy) { if (pt.y < G(pt.x, pt.z) + hb.h + 6) { pt.dmg = 0; pt.l = Math.min(pt.l, .15); continue; } }   // geschützte Gebäude bleiben unversehrt
       else if (hb && hb.house) { if (!hb.house.dead && pt.y < hb.house.b + hb.h + 4) { heatHouse(hb.house); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; } }
       else if (hb && pt.y < G(pt.x, pt.z) + hb.h + 3) { scorchBox(hb, pt); pt.dmg = 0; pt.l = Math.min(pt.l, .25); continue; }
     }
@@ -1292,7 +1293,7 @@ const frame = now => {
   renderFrame(mode === 'fly' || mode === 'crash' || dragon.state === 'menu' ? dragon.pos : rider.pos, lastNight);
 };
 
-/* Startbild: Ritt über den Bosporus bei Sonnenuntergang */
+/* Startbild: Ritt über die Stadt bei Sonnenuntergang */
 for (let i = 0; i < (coarse ? 26 : 36); i++) makeNPC('civ');
 dragon.state = 'menu'; dragon.pos.set(CITY.menuStart[0], CITY.menuStart[1], CITY.menuStart[2]); dragon.yaw = CITY.menuStart[3]; dragon.speed = 32; S.cam = 'fp';
 requestAnimationFrame(frame);
