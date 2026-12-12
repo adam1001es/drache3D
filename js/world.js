@@ -271,7 +271,7 @@ mosque(...LM.sulei, 48, 14, 4, M.white);
 {
   const [x, z] = LM.lair, h = G(x, z);
   for (let i = 0; i < 8; i++) { const a = .5 + i / 8 * 5.2; const r = part(scene, geo.ico0, mat(0x8a8070), x + Math.cos(a) * 32, G(x + Math.cos(a) * 32, z + Math.sin(a) * 32) + 1, z + Math.sin(a) * 32, rnd(4, 7), rnd(5, 11), rnd(4, 7)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); }
-  part(scene, geo.cyl, mat(0x5a4632), x, h - .3, z, 9, 1.2, 9);
+  part(scene, geo.cyl, mat(0x5a4632), x, h - 1.15, z, 9, 1.2, 9);
   for (let i = 0; i < 3; i++) part(scene, geo.ico, mat(0xd9cfb0), x + rnd(-3, 3), h + 1.3, z + rnd(-3, 3), 1.2, 1.6, 1.2);
 }
 
