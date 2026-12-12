@@ -8,3 +8,8 @@ Lege hier `.glb`-Dateien ab. Das Spiel lädt sie automatisch und ersetzt damit d
 
 Größe, Drehung, Maul- und Augenposition sowie die Animationsnamen stehen in `js/gfx.js` unter `MODELS`.
 Nur Modelle verwenden, an denen du die Rechte hast (selbst gemacht, gekauft oder freie Lizenz wie CC0).
+
+## Wachstum
+`dragon.json` ist der Baby-Drache (Stufe 1–3), `dragon_adult.json` der erwachsene Drache ab Stufe 4
+(`ADULT_LEVEL` in `js/gfx.js`). Knochen-Namen, Achsen und Kamera stehen je Modell in `MODELS`.
+Die `.glb` sind die Originaldateien; geladen wird die `.json`-Fassung (glTF mit eingebetteten Daten).

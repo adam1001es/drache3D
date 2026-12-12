@@ -196,6 +196,15 @@ const hurtDragon = dmg => {
   if (S.dhp <= 0) crash();
 };
 let shake = 0, hurtFlash = 0;
+/* Der Baby-Drache wird erwachsen (Modellwechsel in gfx.js) */
+const grownUp = () => {
+  if (S.grown || mode === 'menu') return;
+  S.grown = true;
+  const p = dragon.pos;
+  burst(p.x, p.y + 6, p.z, 120, 30, true); sfx.tone(90, 50, 1.5, 'sawtooth', .25); shake = 1;
+  toast('Dein Drache ist erwachsen geworden!', 3.5);
+  log('Dein Drache ist erwachsen: größer, stärker, mit mächtigen Schwingen.');
+};
 const crash = () => {
   S.dhp = 0; mode = 'crash'; dragon.state = 'falling'; crashT = 0;
   dragon.vel.copy(dragon.fwd).multiplyScalar(dragon.speed);
@@ -707,6 +716,7 @@ const dragonAI = dt => {
 const animateDragon = (dt, firing) => {
   const d = dragon, b = d.body;
   D = dStats(dL()); d.size = lerp(d.size, D.size, Math.min(1, dt * 2)); b.scale.setScalar(d.size);
+  setDragonStage(dL());
   const flying = d.state !== 'landed' && d.state !== 'crashed';
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;

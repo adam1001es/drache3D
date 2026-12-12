@@ -97,16 +97,29 @@ const renderFrame = (focus, night) => {
    Liegt eine Datei unter der Adresse, ersetzt sie die Bauklotz-Figur. Ohne Datei bleibt alles wie bisher.
    len: Länge im Spiel (Drachenkörper-Einheiten), rotY: Drehung, falls das Modell nicht nach vorn (-Z) schaut,
    mouth/eye: Lage von Maul und Reiter-Kamera, clips: Namen der Animationen (Teile des Namens genügen). */
+const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 const MODELS = {
+  /* Baby-Drache (Stufe 1–3): schaut nach -X, linker Flügel auf +Z, Nicken um Z */
   dragon: {
-    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], useClips: false,
-    bones: { wingL: 'bone_44', wingR: 'bone_56', neck: 'bone_1', head: 'tripoHead_2', mouth: 'bone_10',
-      legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
-      tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6'] },
-    walk: /walk/i,
-    clips: { fly: /fly|flap|flight/i, glide: /glide|soar|hover/i, idle: /idle|stand|rest|breath/i, fire: /fire|attack|roar/i }
+    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], walk: /walk/i,
+    mouth: 'bone_10', pitch: Z,
+    // [Knochen, Achse, Winkel beim Fliegen, Anteil Flügelschlag]
+    wings: [['bone_44', X, -1.2, -1], ['bone_56', X, 1.2, 1], ['bone_44', Y, .25, 0], ['bone_56', Y, -.25, 0]],
+    neck: 'bone_1', head: 'tripoHead_2',
+    legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
+    tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6']
+  },
+  /* Erwachsener Drache (ab Stufe 4): schaut nach +Z, Nicken um X */
+  dragonAdult: {
+    url: 'assets/dragon_adult.json', len: 22, rotY: Math.PI, ground: 1.55, eye: [0, 10.5, 1.8], walk: /walk/i,
+    mouth: 'tripoHead_6', pitch: X,
+    wings: [['bone_38', Z, .3, 1], ['bone_49', Z, -.3, -1], ['bone_39', Z, -1.0, 0], ['bone_50', Z, 1.0, 0]],
+    neck: 'tripoHead_0', head: 'tripoHead_4',
+    legs: ['tripo0_Left_Limb_0', 'bone_25', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
+    tail: ['bone_76', 'bone_78', 'tripoTail_0', 'bone_82', 'bone_85']
   }
 };
+const ADULT_LEVEL = 4;
 const gltfLoader = new R.GLTFLoader();
 const loadModel = (key, done) => {
   const m = MODELS[key];
@@ -129,54 +142,67 @@ const fitModel = (o, m) => {
     if (c2.material) { c2.material.envMapIntensity = .6; if (c2.material.map) c2.material.map.anisotropy = 4; }
   });
 };
-/* Knochen-Posen: Drehungen um Achsen im Modellraum (Modell schaut nach -X, linker Flügel auf +Z) */
-const rig = { bones: {}, rest: new Map(), model: null };
+/* Knochen-Posen: Drehungen um Achsen im Modellraum */
+const rigs = {};
+let rig = null, rigWant = 'dragon';
 const qA = new R.Quaternion(), qP = new R.Quaternion(), qM = new R.Quaternion(), vA = new R.Vector3();
-const turn = (name, x, y, z, a) => {
+const turn = (name, ax, a) => {
   const b = rig.bones[name]; if (!b || !a) return;
   b.parent.updateMatrixWorld(); b.parent.getWorldQuaternion(qP);
-  vA.set(x, y, z).applyQuaternion(qM).applyQuaternion(qP.invert()).normalize();
+  vA.set(ax[0], ax[1], ax[2]).applyQuaternion(qM).applyQuaternion(qP.invert()).normalize();
   b.quaternion.premultiply(qA.setFromAxisAngle(vA, a));
   b.updateMatrixWorld(true);
 };
-loadModel('dragon', (g, m) => {
-  const o = g.scene; fitModel(o, m);
-  dragon.body.traverse(c => { if (c.isMesh) c.visible = false; });
-  dragon.body.add(o); dragon.model = rig.model = o;
-  o.traverse(c => { if (c.isBone) { rig.bones[c.name] = c; rig.rest.set(c, c.quaternion.clone()); } });
-  const mb = rig.bones[m.bones.mouth];
-  if (mb) { dragon.mouthAnchor = new R.Object3D(); mb.add(dragon.mouthAnchor); }
-  if (m.eye) dragon.eye = new R.Vector3(...m.eye);
-  const wc = m.walk && g.animations.find(c => m.walk.test(c.name));
-  if (wc) {
-    const clip = new R.AnimationClip('walk', wc.duration, wc.tracks.filter(t => t.name.endsWith('.quaternion')));
-    rig.mixer = new R.AnimationMixer(o); rig.walk = rig.mixer.clipAction(clip); rig.walk.play();
-  }
-  if (m.useClips && g.animations.length) {
-    dragon.mixer = new R.AnimationMixer(o); dragon.actions = {};
-    for (const [k, re] of Object.entries(m.clips)) { const clip = g.animations.find(a => re.test(a.name)); if (clip) dragon.actions[k] = dragon.mixer.clipAction(clip); }
-    if (!dragon.actions.fly) dragon.actions.fly = dragon.mixer.clipAction(g.animations[0]);
-  }
-  if (typeof log === 'function' && mode !== 'menu') log('Dein eigener Drache ist da.');
-});
+const useRig = (key, announce) => {
+  const r = rigs[key]; if (!r || !r.model || rig === r) return;
+  const old = rig; rig = r;
+  for (const k in rigs) if (rigs[k].model) rigs[k].model.visible = rigs[k] === r;
+  dragon.body.traverse(c => { if (c.isMesh && !c.isSkinnedMesh && !c.userData.model) c.visible = false; });
+  dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.eye = new R.Vector3(...r.cfg.eye);
+  if (announce && old && typeof grownUp === 'function') grownUp();
+};
+const loadRig = key => {
+  if (rigs[key]) return;
+  const r = rigs[key] = { bones: {}, rest: new Map(), model: null, cfg: MODELS[key] };
+  loadModel(key, (g, m) => {
+    const o = g.scene; fitModel(o, m); o.visible = false;
+    o.traverse(c => { c.userData.model = true; });
+    dragon.body.add(o); r.model = o;
+    o.traverse(c => { if (c.isBone) { r.bones[c.name] = c; r.rest.set(c, c.quaternion.clone()); } });
+    const mb = r.bones[m.mouth];
+    if (mb) { r.mouthAnchor = new R.Object3D(); mb.add(r.mouthAnchor); }
+    const wc = m.walk && g.animations.find(c => m.walk.test(c.name));
+    if (wc) {
+      const clip = new R.AnimationClip('walk', wc.duration, wc.tracks.filter(t => t.name.endsWith('.quaternion')));
+      r.mixer = new R.AnimationMixer(o); r.walk = r.mixer.clipAction(clip); r.walk.play();
+    }
+    if (rigWant === key) useRig(key, !!rig);
+    else if (!rig && key === 'dragon') useRig(key, false);
+  });
+};
+/* Wachstum: ab ADULT_LEVEL wird aus dem Baby der erwachsene Drache */
+const setDragonStage = L => {
+  const want = L >= ADULT_LEVEL ? 'dragonAdult' : 'dragon';
+  if (want === rigWant && (rig === rigs[want] || rigs[want])) return;
+  rigWant = want; loadRig(want); useRig(want, true);
+};
+loadRig('dragon');
 const poseModel = (dt, fly, glide, firing, walk = 0) => {
-  const d = dragon, B = MODELS.dragon.bones;
-  if (!rig.model) return false;
-  if (d.mixer) { d.mixer.update(dt); return true; }
+  const d = dragon;
+  if (!rig || !rig.model) return false;
+  const m = rig.cfg, P = m.pitch;
   for (const [b, q] of rig.rest) b.quaternion.copy(q);
   if (rig.walk && walk > .05 && fly < .5) { rig.walk.setEffectiveWeight(Math.min(1, walk)); rig.mixer.update(dt * clamp(walk, .6, 1.6)); }
   rig.model.updateMatrixWorld(true);
   rig.model.getWorldQuaternion(qM);
   const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly;
-  const spread = fly * 1.2 + flap;
-  turn(B.wingL, 1, 0, 0, -spread); turn(B.wingR, 1, 0, 0, spread);
-  turn(B.wingL, 0, 1, 0, fly * .25); turn(B.wingR, 0, 1, 0, -fly * .25);
+  for (const [b, ax, kf, kp] of m.wings) turn(b, ax, kf * fly + kp * flap);
   const breathe = Math.sin(T * 1.3) * .04;
-  turn(B.neck, 0, 0, 1, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0));
-  turn(B.head, 0, 0, 1, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08);
-  turn(B.head, 0, 1, 0, (1 - fly) * Math.sin(T * .35) * .3);
-  for (const l of B.legs) turn(l, 0, 0, 1, fly * 1.0);
-  B.tail.forEach((t, i) => { turn(t, 0, 1, 0, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, 0, 0, 1, fly * -.06); });
+  turn(m.neck, P, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0));
+  turn(m.head, P, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08);
+  turn(m.head, Y, (1 - fly) * Math.sin(T * .35) * .3);
+  for (const l of m.legs) turn(l, P, fly * 1.0);
+  m.tail.forEach((t, i) => { turn(t, Y, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, P, fly * -.06); });
   return true;
 };
 applyQuality(quality);
