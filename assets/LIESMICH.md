@@ -20,5 +20,5 @@ eingestellt in `RIDES` (`js/gfx.js`). Die Originale waren meshopt-komprimiert; d
 weil der Three.js-Loader ohne Zusatz-Decoder keine meshopt-Daten liest.
 
 ## Spielfigur
-`rider.json` (aus `rider.glb`): Heldin zu Fuß mit den Animationen walk, look_around, cheer, angry_03.
-Einstellungen in `RIDER` (`js/gfx.js`).
+`rider.json` (Heldin, aus `rider.glb`) und `rider_m.json` (Held, aus `rider_m.glb`): Spielfigur zu Fuß, bei „Neues Spiel“ wählbar, mit den Animationen walk, look_around, cheer, angry_03.
+Einstellungen in `HEROES` und `RIDER` (`js/gfx.js`).

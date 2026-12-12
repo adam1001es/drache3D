@@ -426,6 +426,7 @@ const syncNPCs = () => {
 };
 const startGame = cont => {
   sfx.init();
+  setTimeout(() => setHero(S.hero || 'f'), 0);
   if (cont) {
     try {
       const o = JSON.parse(localStorage.getItem(SAVE));
@@ -434,7 +435,7 @@ const startGame = cont => {
     } catch (e) { S = fresh(); cont = false; }
   }
   if (!cont) {
-    S = fresh(); try { localStorage.removeItem(SAVE); } catch (e) {}
+    S = fresh(); S.hero = newHero; try { localStorage.removeItem(SAVE); } catch (e) {}
     const [x, z] = LM.lair; dragon.pos.set(x + 6, 0, z); rider.pos.set(x + 1, 0, z + 7);
   }
   D = dStats(dL()); S.dhp = Math.min(S.dhp, D.hp); S.dst = Math.min(S.dst, D.st); S.dfire = Math.min(S.dfire, D.fire);
@@ -452,7 +453,18 @@ const startGame = cont => {
   } else log('Willkommen zurück im Drachenhort.');
 };
 ui.bCont.onclick = () => startGame(true);
-ui.bNew.onclick = () => startGame(false);
+/* Neues Spiel: erst Heldin oder Held wählen */
+let newHero = 'f';
+const menuRow = ui.bNew.parentElement, heroRow = document.createElement('div');
+heroRow.className = 'row'; heroRow.hidden = true;
+heroRow.innerHTML = '<button data-h="f">Als Heldin</button><button data-h="m">Als Held</button><button class="ghost" data-h="">Zurück</button>';
+menuRow.after(heroRow);
+heroRow.onclick = e => {
+  const h = e.target.dataset && e.target.dataset.h; if (h === undefined) return;
+  heroRow.hidden = true; menuRow.hidden = false;
+  if (h) { newHero = h; startGame(false); }
+};
+ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
 if (hasSave()) ui.bCont.hidden = false;
 const togglePause = () => {
   if (mode === 'menu') return;

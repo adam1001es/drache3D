@@ -255,35 +255,50 @@ const poseModel = (dt, fly, glide, firing, walk = 0) => {
   m.tail.forEach((t, i) => { turn(t, Y, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, P, fly * -.06); });
   return true;
 };
-/* Spielfigur zu Fuß: eigenes Modell mit Animationen (walk, look_around, cheer, angry_03) */
-const RIDER = { url: 'assets/rider.json', height: 1.8, rotY: Math.PI };
-const riderRig = { model: null, mixer: null, acts: {}, cur: null, head: null };
-fetch(RIDER.url, { method: 'HEAD' }).then(res => {
-  if (!res.ok) return;
-  gltfLoader.load(RIDER.url, g => {
-    const o = g.scene;
-    o.rotation.y = RIDER.rotY; o.updateMatrixWorld(true);
-    const box = new R.Box3().setFromObject(o);
-    o.scale.multiplyScalar(RIDER.height / Math.max(box.max.y - box.min.y, 1e-3));
-    o.updateMatrixWorld(true);
-    const b2 = new R.Box3().setFromObject(o), c = b2.getCenter(new R.Vector3());
-    o.position.set(-c.x, -b2.min.y, -c.z);
-    o.traverse(n => {
-      if (n.isBone && n.name === 'Head') riderRig.head = n;
-      if (!n.isMesh) return;
-      n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false;
-      n.material.envMapIntensity = .6;
-    });
-    // Bauklotz-Figur ausblenden; die Händler-Verkleidung (Fes) bleibt und sitzt auf dem Kopf des Modells
-    rider.g.children.forEach(ch => { if (ch !== rider.fez) ch.visible = false; });
-    rider.hood = new R.Object3D();
-    rider.g.add(o); riderRig.model = o;
-    riderRig.mixer = new R.AnimationMixer(o);
-    for (const clip of g.animations) riderRig.acts[clip.name] = riderRig.mixer.clipAction(clip);
-    const idle = riderRig.acts.look_around || Object.values(riderRig.acts)[0];
-    if (idle) { idle.play(); riderRig.cur = idle; }
-  }, undefined, e => console.warn('Spielfigur konnte nicht geladen werden:', RIDER.url, e));
-}).catch(() => {});
+/* Spielfigur zu Fuß: Heldin (f) oder Held (m), eigene Modelle mit Animationen (idle, walk, look_around, cheer, angry_03) */
+const HEROES = { f: 'assets/rider.json', m: 'assets/rider_m.json' };
+const RIDER = { height: 1.8, rotY: Math.PI };
+const heroes = {};
+let riderRig = { model: null };
+const showHero = key => {
+  const h = heroes[key]; if (!h || !h.model) return;
+  for (const k in heroes) if (heroes[k].model) heroes[k].model.visible = heroes[k] === h;
+  // Bauklotz-Figur ausblenden; die Händler-Verkleidung (Fes) bleibt und sitzt auf dem Kopf des Modells
+  rider.g.children.forEach(ch => { if (ch !== rider.fez && !ch.userData.hero) ch.visible = false; });
+  rider.hood = new R.Object3D();
+  riderRig = h;
+};
+let heroWant = 'f';
+const setHero = key => {
+  heroWant = key = HEROES[key] ? key : 'f';
+  if (heroes[key]) { showHero(key); return; }
+  const h = heroes[key] = { model: null, mixer: null, acts: {}, cur: null, head: null };
+  fetch(HEROES[key], { method: 'HEAD' }).then(res => {
+    if (!res.ok) return;
+    gltfLoader.load(HEROES[key], g => {
+      const o = g.scene;
+      o.rotation.y = RIDER.rotY; o.updateMatrixWorld(true);
+      const box = new R.Box3().setFromObject(o);
+      o.scale.multiplyScalar(RIDER.height / Math.max(box.max.y - box.min.y, 1e-3));
+      o.updateMatrixWorld(true);
+      const b2 = new R.Box3().setFromObject(o), c = b2.getCenter(new R.Vector3());
+      o.position.set(-c.x, -b2.min.y, -c.z);
+      o.userData.hero = true; o.visible = false;
+      o.traverse(n => {
+        if (n.isBone && n.name === 'Head') h.head = n;
+        if (!n.isMesh) return;
+        n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false;
+        n.material.envMapIntensity = .6;
+      });
+      rider.g.add(o); h.model = o;
+      h.mixer = new R.AnimationMixer(o);
+      for (const clip of g.animations) h.acts[clip.name] = h.mixer.clipAction(clip);
+      h.idle = h.acts.idle ? 'idle' : h.acts.look_around ? 'look_around' : Object.keys(h.acts)[0];
+      if (h.idle) { h.cur = h.acts[h.idle]; h.cur.play(); }
+      if (heroWant === key) showHero(key);
+    }, undefined, e => console.warn('Spielfigur konnte nicht geladen werden:', HEROES[key], e));
+  }).catch(() => {});
+};
 const riderPlay = (name, fade = .25) => {
   const a = riderRig.acts[name]; if (!a || a === riderRig.cur) return;
   a.reset().play(); if (riderRig.cur) a.crossFadeFrom(riderRig.cur, fade, false);
@@ -293,7 +308,7 @@ const riderPlay = (name, fade = .25) => {
 const riderPose = (dt, speed) => {
   if (!riderRig.model) return false;
   if (speed > .1) { riderPlay('walk'); riderRig.acts.walk.timeScale = speed / 4.8; }
-  else riderPlay('look_around', .4);
+  else riderPlay(riderRig.idle, .4);
   riderRig.mixer.update(dt);
   if (rider.fez.visible && riderRig.head) {
     riderRig.head.getWorldPosition(vA); rider.g.worldToLocal(vA);
