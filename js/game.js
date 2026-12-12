@@ -1085,7 +1085,7 @@ const updateCamera = dt => {
     d.body.localToWorld(d.eye ? camT.copy(d.eye) : camT.set(0, 2.25, .95));
     camera.position.copy(camT);
     if (!look.drag && Math.abs(stick.x) + Math.abs(stick.y) >= 0) { look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.2)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.2)); }
-    qe.set(d.pitch * .85 + .02 + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
+    qe.set(d.pitch * .85 - (camera.aspect < 1 ? .38 : .26) + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
     qa.setFromEuler(qe);
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
     camera.updateMatrixWorld();

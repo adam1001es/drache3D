@@ -204,10 +204,10 @@ const setDragonStage = L => {
 /* Sattel-Ansicht: eigenes Nahmodell (Hals, Sattel, Flügelansätze) nur in der Reiter-Perspektive.
    Kopf zeigt im Modell nach -X, Flügel auf ±Z. pos: Mitte des Modells relativ zum Drachenkörper, tilt: Neigung nach vorn. */
 const RIDES = {
-  dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17, cam: [0, -3.3, -3.4], camTilt: .1 },
-  dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17, cam: [0, -3.3, -3.4], camTilt: .1 }
+  dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17, neck0: .05, neckY: .1, bend: 1.3, cam: [0, -3.3, -3.4], camTilt: .1 },
+  dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17, neck0: .05, neckY: .1, bend: 1.3, cam: [0, -3.3, -3.4], camTilt: .1 }
 };
-const rides = {}, rideFlap = { value: 0 };
+const rides = {}, rideFlap = { value: 0 }, rideBend = { value: .9 };
 const loadRide = key => {
   if (rides[key]) return rides[key].p;
   const r = rides[key] = { g: null }, m = RIDES[key];
@@ -219,20 +219,48 @@ const loadRide = key => {
       o.updateMatrixWorld(true);
       const c = new R.Box3().setFromObject(o).getCenter(new R.Vector3());
       o.position.sub(c);
-      g.add(o); g.position.set(...m.pos); g.rotation.x = m.tilt; g.visible = false;
-      o.traverse(n => {
-        n.userData.model = true;
-        if (!n.isMesh) return;
-        n.castShadow = false; n.receiveShadow = true; n.frustumCulled = false;
-        n.material.envMapIntensity = .6;
-        if (n.material.map) n.material.map.anisotropy = 4;
-        // Flügelansätze schlagen mit: Ecken außerhalb des Rumpfs heben und senken sich
-        n.material.onBeforeCompile = sh => {
-          sh.uniforms.flapA = rideFlap;
-          sh.vertexShader = 'uniform float flapA;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n  transformed.y += max(abs(transformed.z) - ' + m.wing.toFixed(3) + ', 0.0) * flapA;');
+      g.add(o); g.updateMatrixWorld(true);
+      /* Geometrie in den Raum der Gruppe übernehmen: x = seitlich, y = oben, z = längs */
+      const meshes = []; o.traverse(n => { if (n.isMesh) meshes.push(n); });
+      g.remove(o);
+      for (const n of meshes) {
+        const geo2 = n.geometry.clone();
+        // komprimierte (quantisierte) Attribute in Float umwandeln, sonst geht die Umrechnung schief
+        for (const name in geo2.attributes) {
+          const at = geo2.attributes[name], src = at.isInterleavedBufferAttribute ? null : at.array;
+          if (!at.isInterleavedBufferAttribute && src instanceof Float32Array) continue;
+          const isz = at.itemSize, out = new Float32Array(at.count * isz);
+          const div = !at.normalized ? 1 : src instanceof Int8Array ? 127 : src instanceof Uint8Array ? 255 : src instanceof Int16Array ? 32767 : src instanceof Uint16Array ? 65535 : 1;
+          const get = ['getX', 'getY', 'getZ', 'getW'];
+          for (let k = 0; k < at.count; k++) for (let c = 0; c < isz; c++) out[k * isz + c] = at[get[c]](k) / (at.isInterleavedBufferAttribute && at.normalized ? (at.data.array instanceof Int16Array ? 32767 : at.data.array instanceof Int8Array ? 127 : 1) : div);
+          geo2.setAttribute(name, new R.BufferAttribute(out, isz));
+        }
+        geo2.applyMatrix4(n.matrixWorld);
+        if (n.matrixWorld.determinant() < 0 && geo2.index) { const ix = geo2.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } }
+        const mm = new R.Mesh(geo2, n.material);
+        mm.userData.model = true; mm.castShadow = false; mm.receiveShadow = true; mm.frustumCulled = false; g.add(mm);
+      }
+      const bb = new R.Box3().setFromObject(g), half = bb.getSize(new R.Vector3()).multiplyScalar(.5);
+      // Kopf = höchster Punkt; seine Seite bestimmt die Vorwärtsrichtung
+      let top = -1e9, hz = 0;
+      for (const mm of g.children) { const pa = mm.geometry.attributes.position; for (let k = 0; k < pa.count; k++) if (pa.getY(k) > top) { top = pa.getY(k); hz = pa.getZ(k); } }
+      const hs = hz < 0 ? -1 : 1, W = (half.x * .42).toFixed(3), LEN = half.z.toFixed(3), F0 = (half.z * m.neck0).toFixed(3), Y0 = (half.y * m.neckY).toFixed(3);
+      r.hs = hs;
+      g.position.set(...m.pos); g.rotation.x = m.tilt; g.visible = false;
+      for (const mm of g.children) {
+        const mat = mm.material;
+        mat.envMapIntensity = .6;
+        if (mat.map) mat.map.anisotropy = 4;
+        // Flügelansätze schlagen mit; Hals und Kopf biegen sich nach vorn unten (je weiter vorn, desto stärker)
+        mat.onBeforeCompile = sh => {
+          sh.uniforms.flapA = rideFlap; sh.uniforms.bendA = rideBend;
+          sh.vertexShader = 'uniform float flapA;\nuniform float bendA;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n  transformed.y += max(abs(transformed.x) - ' + W + ', 0.0) * flapA;' +
+            '\n  { float f = transformed.z * ' + hs.toFixed(1) + ' - ' + F0 + '; if (f > 0.0) { float a = bendA * f / ' + LEN + '; float dy = transformed.y - ' + Y0 + ';' +
+            ' float nf = f * cos(a) + dy * sin(a); float ny = -f * sin(a) + dy * cos(a);' +
+            ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }');
         };
-      });
+      }
       dragon.body.add(g); r.g = g;
   }).catch(() => {});
 };
@@ -250,6 +278,7 @@ const rideView = on => {
     g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
   }
   if (rig && rig.model) rig.model.visible = !r;
+  if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
   if (r) rideFlap.value = -Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .45);
   return !!r;
 };
