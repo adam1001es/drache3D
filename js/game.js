@@ -363,9 +363,14 @@ const fireball = () => {
   if (dL() < 3) { toast('Feuerball ab Drachenstufe 3'); return; }
   if (S.dfire < 25) { toast('Zu wenig Feuer'); return; }
   S.dfire -= 25;
-  const p = mouthPos(new R.Vector3());
+  const d = dragon, p = new R.Vector3(), dir = new R.Vector3();
+  d.g.updateMatrixWorld(); mouthPos(p);
+  if (S.cam === 'fp') {
+    // Sattel-Ansicht: aus dem Maul vor der Kamera, genau dorthin, wo die Bildmitte zeigt
+    camera.localToWorld(p.set(0, -1.3, -6)); camera.getWorldDirection(dir);
+  } else { const fp = d.pitch - d.aim; dir.set(-Math.sin(d.yaw) * Math.cos(fp), Math.sin(fp), -Math.cos(d.yaw) * Math.cos(fp)); }
   const m = new R.Mesh(geo.sph, M.glow); m.scale.setScalar(1.4); m.position.copy(p); m.layers.set(1); scene.add(m);
-  balls.push({ m, v: dragon.fwd.clone().multiplyScalar(140).add(dragon.vel), life: 3 });
+  balls.push({ m, v: dir.multiplyScalar(140).add(d.vel), life: 3 });
   sfx.boom(.6, 1500, .5);
 };
 const roar = () => {
