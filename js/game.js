@@ -1105,7 +1105,9 @@ const updateCamera = dt => {
   if (shake > 0) { shake -= dt; camera.position.x += rnd(-shake, shake) * .6; camera.position.y += rnd(-shake, shake) * .6; }
   let fov = mode === 'fly' ? 70 + clamp((d.speed - D.speed) * .3, 0, 12) : 62;
   // Hochformat/schmale Bildschirme: Sichtfeld weiten, damit seitlich genug zu sehen ist
-  if (camera.aspect < 1.5) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.5 / camera.aspect) * 180 / Math.PI);
+  const fpView = (mode === 'fly' || d.state === 'menu') && S.cam === 'fp' && d.state !== 'menu';
+  if (fpView) fov = camera.aspect < 1 ? 80 : 68;
+  else if (camera.aspect < 1.5) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.5 / camera.aspect) * 180 / Math.PI);
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360);
   fire.m.uniforms.scale.value = smoke.m.uniforms.scale.value = lanterns.m.uniforms.scale.value = sc;

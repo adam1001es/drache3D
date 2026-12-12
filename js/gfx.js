@@ -204,8 +204,8 @@ const setDragonStage = L => {
 /* Sattel-Ansicht: eigenes Nahmodell (Hals, Sattel, Flügelansätze) nur in der Reiter-Perspektive.
    Kopf zeigt im Modell nach -X, Flügel auf ±Z. pos: Mitte des Modells relativ zum Drachenkörper, tilt: Neigung nach vorn. */
 const RIDES = {
-  dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17 },
-  dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17 }
+  dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17, cam: [0, -3.3, -3.4], camTilt: .1 },
+  dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17, cam: [0, -3.3, -3.4], camTilt: .1 }
 };
 const rides = {}, rideFlap = { value: 0 };
 const loadRide = key => {
@@ -242,6 +242,13 @@ const rideView = on => {
   if (on) loadRide(key);
   const r = on && rides[key] && rides[key].g ? rides[key] : null;
   for (const k in rides) if (rides[k].g) rides[k].g.visible = rides[k] === r;
+  /* Sattel-Ansicht sitzt fest vor der Kamera: Sattel füllt den unteren Bildrand, Hals und Kopf ragen nach vorn, Flügel bis zu den Seiten */
+  if (r) {
+    const m = RIDES[key], g = r.g, por = camera.aspect < 1;
+    if (g.parent !== camera) camera.add(g);
+    const k = por ? 1 : .78;
+    g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
+  }
   if (rig && rig.model) rig.model.visible = !r;
   if (r) rideFlap.value = -Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .45);
   return !!r;
