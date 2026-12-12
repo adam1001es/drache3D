@@ -378,7 +378,7 @@ const gulls = [];
 }
 
 /* ---------- Tageszeit ---------- */
-const FOG_DAY = C(0xa9bfd4), FOG_SET = C(0xe0a070), FOG_NIGHT = C(0x0d1522);
+const FOG_DAY = C(0xa9bfd4), FOG_SET = C(0xe0a070), FOG_NIGHT = C(0x1d2b42);
 const setSky = dayT => {
   const a = dayT * Math.PI * 2;
   sunDir.set(Math.cos(a), Math.sin(a) * .95, .3).normalize();
@@ -387,12 +387,13 @@ const setSky = dayT => {
   const y = sunDir.y, day = clamp(y * 4 + .35, 0, 1), night = clamp(-y * 5, 0, 1);
   const fc = scene.fog.color;
   if (y >= 0) fc.copy(FOG_SET).lerp(FOG_DAY, clamp(y * 3, 0, 1)); else fc.copy(FOG_SET).lerp(FOG_NIGHT, night);
-  sunL.intensity = day * 1.9 + .05;
-  sunL.color.setRGB(1, lerp(.62, .96, clamp(y * 3, 0, 1)), lerp(.38, .9, clamp(y * 3, 0, 1)));
-  hemi.intensity = .12 + day * .22;
+  // Nachts übernimmt das Sonnenlicht die Rolle des Mondes: kühles, helles Licht, damit man genug sieht
+  sunL.intensity = day * 1.9 + night * .75 + .08;
+  sunL.color.setRGB(lerp(1, .62, night), lerp(lerp(.62, .96, clamp(y * 3, 0, 1)), .74, night), lerp(lerp(.38, .9, clamp(y * 3, 0, 1)), 1, night));
+  hemi.intensity = .2 + day * .16 + night * .3;
   cityMat.wall.emissiveIntensity = clamp(-y * 8 + .4, 0, 1.3);
   hemi.color.setRGB(lerp(.45, 1, day), lerp(.55, 1, day), lerp(.85, 1, day));
-  renderer.toneMappingExposure = lerp(.72, 1.1, night);
+  renderer.toneMappingExposure = lerp(.74, 1.3, night);
   stars.material.opacity = night;
   lanterns.set(clamp(-y * 6 + .3, 0, 1));
   water.material.uniforms.sunColor.value.setRGB(1, lerp(.7, .95, day), lerp(.5, .85, day)).multiplyScalar(1 - night * .9);

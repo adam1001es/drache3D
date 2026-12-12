@@ -39,10 +39,10 @@ const lvlFrac = (xp, base) => { const L = lvl(xp, base); if (L >= 10) return 1; 
 const dStats = L => ({ hp: 60 + L * 22, st: 55 + L * 16, fire: 35 + L * 9, speed: 30 + L * 3.2, fireSpd: 52 + L * 7, fireDmg: .3 + L * .1, size: .6 + L * .07, armor: L >= 5 ? .3 : 0 });
 const fresh = () => ({
   gold: 40, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
-  era: 1, eraP: 0, alarm: 0, dayT: .487, day: 1, faceKnown: false, disguise: 0,
+  era: 1, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'fp'
+  tg: {}, cam: 'tp'
 });
 let S = fresh();
 let mode = 'menu';           /* menu | foot | fly | crash | msg */
@@ -63,7 +63,7 @@ const hasSave = () => { try { return !!localStorage.getItem(SAVE); } catch (e) {
 
 /* ---------- Oberfläche ---------- */
 const ui = {};
-for (const id of ['hud', 'menu', 'bCont', 'bNew', 'dl', 'bhp', 'bst', 'bfi', 'bxp', 'rl', 'rxp', 'gold', 'city', 'erab', 'eran', 'alarmb', 'clock', 'found', 'susp', 'suspb', 'suspl', 'hint', 'prog', 'progb', 'toast', 'log', 'mini', 'dlg', 'dlgT', 'dlgX', 'dlgB', 'bigmap', 'bigc', 'tlist', 'msg', 'msgT', 'msgX', 'msgB', 'pause', 'tbtns', 'hurt', 'mute', 'cross']) ui[id] = $(id);
+for (const id of ['hud', 'menu', 'bCont', 'bNew', 'dl', 'bhp', 'bst', 'bfi', 'bxp', 'rl', 'rxp', 'gold', 'city', 'erab', 'eran', 'alarmb', 'clock', 'found', 'susp', 'suspb', 'suspl', 'hint', 'prog', 'progb', 'toast', 'log', 'mini', 'dlg', 'dlgT', 'dlgX', 'dlgB', 'bigmap', 'bigc', 'tlist', 'msg', 'msgT', 'msgX', 'msgB', 'pause', 'tbtns', 'hurt', 'sys', 'keyl', 'cross']) ui[id] = $(id);
 let toastT = 0;
 const toast = (t, d = 2.2) => { ui.toast.textContent = t; ui.toast.classList.add('on'); toastT = d; };
 const log = t => {
@@ -135,38 +135,99 @@ const dragLook = (dx, dy) => {
 if (coarse) document.documentElement.classList.add('coarse');
 {
   const st = $('stick'), kn = $('knob'); let id = null, ox = 0, oy = 0;
-  st.addEventListener('pointerdown', e => { id = e.pointerId; ox = e.clientX; oy = e.clientY; kn.style.display = 'block'; kn.style.left = ox + 'px'; kn.style.top = oy + 'px'; kn.firstChild.style.transform = ''; st.setPointerCapture(id); });
+  const R0 = 50, DZ = .12;
+  // Schwebender Joystick: erscheint dort, wo der Daumen aufsetzt; in Ruhe halbtransparent unten links
+  st.addEventListener('pointerdown', e => {
+    id = e.pointerId; ox = e.clientX; oy = e.clientY; st.setPointerCapture(id);
+    kn.classList.add('on'); kn.style.left = ox + 'px'; kn.style.top = oy + 'px'; kn.style.bottom = 'auto'; kn.style.margin = '-52px 0 0 -52px'; kn.firstChild.style.transform = '';
+  });
   st.addEventListener('pointermove', e => {
     if (e.pointerId !== id) return;
-    let dx = (e.clientX - ox) / 55, dy = (e.clientY - oy) / 55; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-    stick.x = dx; stick.y = dy; kn.firstChild.style.transform = `translate(${dx * 32}px,${dy * 32}px)`;
+    let dx = (e.clientX - ox) / R0, dy = (e.clientY - oy) / R0; const l = Math.hypot(dx, dy);
+    if (l > 1) { dx /= l; dy /= l; ox = e.clientX - dx * R0; oy = e.clientY - dy * R0; kn.style.left = ox + 'px'; kn.style.top = oy + 'px'; }
+    kn.firstChild.style.transform = `translate(${dx * 30}px,${dy * 30}px)`;
+    const m = Math.min(1, l), k = m < DZ ? 0 : Math.pow((m - DZ) / (1 - DZ), 1.35) / (m || 1);
+    stick.x = dx * k; stick.y = dy * k; stick.src = 'touch';
   });
-  const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; kn.style.display = 'none'; };
+  const end = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; kn.classList.remove('on'); kn.removeAttribute('style'); kn.firstChild.style.transform = ''; };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   const lk = $('look'); let lid = null, lx = 0, ly = 0;
   lk.addEventListener('pointerdown', e => { lid = e.pointerId; look.drag = true; lx = e.clientX; ly = e.clientY; lk.setPointerCapture(lid); });
-  lk.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; dragLook((e.clientX - lx) * 1.4, (e.clientY - ly) * 1.4); lx = e.clientX; ly = e.clientY; });
+  lk.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; const k = 900 / Math.max(innerWidth, innerHeight) * 1.5; dragLook((e.clientX - lx) * k, (e.clientY - ly) * k); lx = e.clientX; ly = e.clientY; });
   const lend = e => { if (e.pointerId === lid) { lid = null; look.drag = false; } };
   lk.addEventListener('pointerup', lend); lk.addEventListener('pointercancel', lend);
 }
-let runToggle = false, tbKey = '';
+let runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true;
+const IC = {
+  fire: '<path d="M12 2.5c.8 3.6 5.5 5.6 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.8 1.6-4.3 2.2-6.6 1.6 1.1 2.6 2.8 2.6 4.7 1.2-2.3 1.4-5.4.7-8.9z"/>',
+  turbo: '<path d="M6 17l6-5-6-5M13 17l6-5-6-5"/>',
+  ball: '<circle cx="15" cy="9" r="4.5"/><path d="M11.5 12.5L4 20M10 9.5l-5 2.5M14.5 13.5l-2.5 5.5"/>',
+  roar: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  land: '<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 20h16"/>',
+  act: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M7.5 12h9"/>',
+  eye: '<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  call: '<path d="M2.5 13c3-5.5 7-6 9.5-1 2.5-5 6.5-4.5 9.5 1M12 12v7"/>',
+  cam: '<path d="M3.5 8h3.5l2-3h6l2 3h3.5v11h-17z"/><circle cx="12" cy="13" r="3.5"/>',
+  map: '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5V20"/>',
+  pause: '<path d="M8.5 5v14M15.5 5v14"/>',
+  snd: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 9a4 4 0 0 1 0 6"/>',
+  mute: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 9.5l5 5M20.5 9.5l-5 5"/>'
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+/* Aktionsknöpfe (Touch): Hauptknopf unten rechts, verwandte Aktionen im Bogen daneben, Kontextaktion darüber */
 const buildButtons = () => {
   const L = dL();
   const set = mode === 'fly'
-    ? [['Feuer', 'Space', 1, 'big'], ['Turbo', 'ShiftLeft', 1], ['Landen', 'KeyE'], L >= 3 && ['Feuerball', 'KeyR'], L >= 7 && ['Brüllen', 'KeyT'], ['Kamera', 'KeyV'], ['Karte', 'KeyM']]
-    : [['Aktion', 'KeyE', 0, 'big'], ['Beobachten', 'KeyQ', 1], ['Rennen', 'run'], ['Drache rufen', 'KeyF'], ['Karte', 'KeyM']];
-  const k = mode + L;
-  if (k === tbKey) return; tbKey = k;
-  ui.tbtns.innerHTML = '';
-  for (const b of set.filter(Boolean)) {
-    const el = document.createElement('div'); el.className = 'tb' + (b[3] ? ' big' : ''); el.textContent = b[0];
-    if (b[1] === 'run') { el.onpointerdown = () => { runToggle = !runToggle; el.classList.toggle('on', runToggle); }; }
-    else if (b[2]) {
-      el.onpointerdown = e => { keys[b[1]] = true; el.setPointerCapture(e.pointerId); el.classList.add('on'); };
-      el.onpointerup = el.onpointercancel = () => { keys[b[1]] = false; el.classList.remove('on'); };
-    } else el.onpointerdown = () => onPress(b[1]);
-    ui.tbtns.append(el);
+    ? [['p0', 'fire', 'Feuer', 'Space', 1], ['p1', 'turbo', 'Turbo', 'ShiftLeft', 1], L >= 3 && ['p2', 'ball', 'Feuerball', 'KeyR'], L >= 7 && ['p3', 'roar', 'Brüllen', 'KeyT'], ['pill', 'land', 'Landen', 'KeyE']]
+    : [['p0', 'act', ctxLabel || 'Aktion', 'KeyE'], ['p1', 'turbo', 'Rennen', 'run'], ['p2', 'eye', 'Beobachten', 'KeyQ', 1], ['p3', 'call', 'Drache rufen', 'KeyF']];
+  const k = mode + L + ctxLabel;
+  if (k !== tbKey) {
+    tbKey = k; ui.tbtns.innerHTML = '';
+    for (const b of set.filter(Boolean)) {
+      const el = document.createElement('div'); el.className = 'tb ' + b[0]; el.innerHTML = svg(b[1]) + `<small>${b[2]}</small>`; el.dataset.k = b[3];
+      if (b[3] === 'run') { el.classList.toggle('on', runToggle); el.onpointerdown = e => { e.stopPropagation(); runToggle = !runToggle; el.classList.toggle('on', runToggle); }; }
+      else if (b[4]) {
+        el.onpointerdown = e => { e.stopPropagation(); keys[b[3]] = true; el.setPointerCapture(e.pointerId); el.classList.add('on'); };
+        el.onpointerup = el.onpointercancel = () => { keys[b[3]] = false; el.classList.remove('on'); };
+      } else el.onpointerdown = e => { e.stopPropagation(); onPress(b[3]); };
+      ui.tbtns.append(el);
+    }
   }
+  const ctx = ui.tbtns.querySelector(mode === 'fly' ? '.pill' : '.p0');
+  if (ctx) ctx.classList.toggle('dim', !ctxOk);
+  /* Systemknöpfe oben rechts (auch mit Maus bedienbar) */
+  const sk = mode + (sfx.on ? 1 : 0);
+  if (sk !== sysKey) {
+    sysKey = sk; ui.sys.innerHTML = '';
+    const sysB = [mode === 'fly' && ['cam', 'Kamera wechseln (V)', 'KeyV'], ['map', 'Karte (M)', 'KeyM'], ['pause', 'Pause (P)', 'KeyP'], [sfx.on ? 'snd' : 'mute', 'Ton an/aus (N)', 'KeyN']];
+    for (const b of sysB.filter(Boolean)) {
+      const el = document.createElement('div'); el.className = 'ib'; el.innerHTML = svg(b[0]); el.title = b[1];
+      el.onpointerdown = e => { e.stopPropagation(); onPress(b[2]); }; ui.sys.append(el);
+    }
+    /* Tastenleiste für Laptop/PC */
+    const kl = mode === 'fly'
+      ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['E', 'Landen'], ['Maus ziehen', 'Umsehen']]
+      : [['W A S D', 'Laufen'], ['E', 'Aktion'], ['Q halten', 'Beobachten'], ['Shift', 'Rennen'], ['F', 'Drache rufen'], ['Maus ziehen', 'Kamera']];
+    ui.keyl.innerHTML = kl.filter(Boolean).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
+  }
+};
+/* Gamepad (Tablet, Laptop, Konsole-Controller): linker Stick lenken/laufen, rechter Stick umsehen,
+   RT Feuer/Aktion, LT Turbo/Rennen, A Aktion/Landen, B Drache rufen/Brüllen, X Feuerball/Beobachten, Y Kamera, Start Pause, Back Karte */
+const pad = { prev: [], used: false };
+const pollPad = dt => {
+  const gp = navigator.getGamepads && [...navigator.getGamepads()].find(g => g && g.connected);
+  if (!gp) return;
+  const ax = i => { const v = gp.axes[i] || 0; return Math.abs(v) < .15 ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - .15) / .85, 1.3); };
+  const lx = ax(0), ly = ax(1), rx = ax(2), ry = ax(3);
+  if (lx || ly) { stick.x = lx; stick.y = ly; stick.src = 'pad'; } else if (stick.src === 'pad') { stick.x = stick.y = 0; stick.src = ''; }
+  if (rx || ry) { look.drag = true; dragLook(rx * dt * 520, ry * dt * 420); pad.looking = true; } else if (pad.looking) { look.drag = false; pad.looking = false; }
+  const btn = i => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .4);
+  const hold = (i, code) => { const b = !!btn(i); if (b !== !!pad.prev[i]) keys[code] = b; };
+  const tap = (i, code) => { if (btn(i) && !pad.prev[i]) onPress(code); };
+  hold(7, mode === 'fly' ? 'Space' : 'KeyQ'); hold(6, 'ShiftLeft');
+  tap(0, 'KeyE'); tap(1, mode === 'fly' ? 'KeyT' : 'KeyF'); tap(3, 'KeyV'); tap(9, 'Escape'); tap(8, 'KeyM');
+  if (mode === 'fly') tap(2, 'KeyR'); else hold(2, 'KeyQ');
+  pad.prev = gp.buttons.map((b, i) => !!btn(i));
 };
 
 /* ---------- Spielfunktionen ---------- */
@@ -428,7 +489,9 @@ const syncNPCs = () => {
 };
 const startGame = cont => {
   sfx.init();
-  setTimeout(() => setHero(S.hero || 'f'), 0);
+  // Handy/Tablet: Vollbild, wo der Browser es erlaubt (Android; auf dem iPhone über „Zum Home-Bildschirm“)
+  if (coarse && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  setTimeout(() => { setHero(S.hero || 'f'); if (!S.camV2) { S.cam = 'tp'; S.camV2 = true; } }, 0);
   if (cont) {
     try {
       const o = JSON.parse(localStorage.getItem(SAVE));
@@ -498,8 +561,8 @@ const togglePause = () => {
 $('resume').onclick = togglePause;
 $('toMenu').onclick = () => { save(); paused = false; show(ui.pause, 0); show(ui.hud, 0); show(ui.menu, 1); mode = 'menu'; ui.bCont.hidden = !hasSave(); };
 $('mapX').onclick = () => show(ui.bigmap, 0);
-const toggleMute = () => { sfx.on = !sfx.on; ui.mute.textContent = sfx.on ? 'Ton an' : 'Ton aus'; if (!sfx.on) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); } };
-ui.mute.onclick = toggleMute;
+const toggleMute = () => { sfx.on = !sfx.on; sysKey = ''; if (!sfx.on) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); } };
+ui.mini.onclick = () => onPress('KeyM');
 ui.dlgX.parentElement.addEventListener('pointerdown', e => e.stopPropagation());
 document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && mode !== 'menu') togglePause(); });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -517,7 +580,7 @@ let last = performance.now(), T = 0, saveT = 10, obsP = 0, obsTarget = null;
 
 let lastNight = 0;
 const updateTime = dt => {
-  S.dayT += dt / 720; if (S.dayT >= 1) { S.dayT -= 1; S.day++; }
+  S.dayT += dt / 1800 * (lastNight > .5 ? 2.5 : 1); if (S.dayT >= 1) { S.dayT -= 1; S.day++; }
   const L = setSky(S.dayT); lastNight = L.night;
   const h = (6 + S.dayT * 24) % 24;
   ui.clock.textContent = `Tag ${S.day} · ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}${L.night > .5 ? ' · Nacht' : ''}`;
@@ -746,7 +809,7 @@ const dragonAI = dt => {
     if (d.pos.y < Math.max(H(d.pos.x, d.pos.z), 0) + 1 || crashT > 6) {
       d.state = 'crashed'; burst(d.pos.x, d.pos.y + 2, d.pos.z, 70, 35, true); sfx.boom(1, 400, 2); shake = 1.2;
       setTimeout(() => {
-        S.wounded = 90; S.dhp = D.hp * .25; S.dst = D.st * .5; S.alarm = clamp(S.alarm + 10, 0, 100); S.dayT += .08; S.cam = 'fp';
+        S.wounded = 90; S.dhp = D.hp * .25; S.dst = D.st * .5; S.alarm = clamp(S.alarm + 10, 0, 100); S.dayT += .08;
         wakeAtLair('Dein Drache wurde vom Himmel geholt. Mit letzter Kraft habt ihr euch in den Hort geschleppt. Er braucht Ruhe, bevor er wieder fliegen kann. Im Hort heilt er schneller, Drachenfutter vom Basar hilft sofort.', 'Abgestürzt');
       }, 1800);
     }
@@ -910,22 +973,27 @@ const updateCamera = dt => {
     d.body.localToWorld(d.eye ? camT.copy(d.eye) : camT.set(0, 2.25, .95));
     camera.position.copy(camT);
     if (!look.drag && Math.abs(stick.x) + Math.abs(stick.y) >= 0) { look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.2)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.2)); }
-    qe.set(d.pitch * .85 - .14 + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
+    qe.set(d.pitch * .85 + .02 + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
     qa.setFromEuler(qe);
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
     camera.updateMatrixWorld();
     rideView(true);
   } else {
     rideView(false);
-    const back = 15 * d.size + 4;
-    camT.set(d.pos.x + Math.sin(d.yaw + look.fpYaw) * back, d.pos.y + 5 * d.size + 1.5 - Math.sin(d.pitch) * 10, d.pos.z + Math.cos(d.yaw + look.fpYaw) * back);
-    camera.position.lerp(camT, 1 - Math.exp(-dt * 5));
+    /* Verfolgerkamera: schräg hinter und über dem Drachen; er sitzt im unteren Bilddrittel, Horizont und Spielfeld bleiben frei */
+    const portrait = camera.aspect < 1, back = (12 * d.size + 7) * (portrait ? 1.3 : 1), up = 4 * d.size + 2.5;
+    const yaw = d.yaw + look.fpYaw, pit = clamp(.3 - look.fpPitch * .8 - d.pitch * .3, -.25, 1.1);
+    camT.set(d.pos.x + Math.sin(yaw) * Math.cos(pit) * back, d.pos.y + up + Math.sin(pit) * back, d.pos.z + Math.cos(yaw) * Math.cos(pit) * back);
+    camera.position.lerp(camT, 1 - Math.exp(-dt * 6));
     const cg = G(camera.position.x, camera.position.z) + 2; if (camera.position.y < cg) camera.position.y = cg;
-    camera.lookAt(lookT.copy(d.pos).addScaledVector(d.fwd, 12));
-    look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.5));
+    lookT.copy(d.pos).addScaledVector(d.fwd, 28); lookT.y += up * .85;
+    camera.lookAt(lookT);
+    look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.5)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.5));
   }
   if (shake > 0) { shake -= dt; camera.position.x += rnd(-shake, shake) * .6; camera.position.y += rnd(-shake, shake) * .6; }
-  const fov = mode === 'fly' ? 72 + clamp((d.speed - D.speed) * .3, 0, 14) : 62;
+  let fov = mode === 'fly' ? 70 + clamp((d.speed - D.speed) * .3, 0, 12) : 62;
+  // Hochformat/schmale Bildschirme: Sichtfeld weiten, damit seitlich genug zu sehen ist
+  if (camera.aspect < 1.5) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.5 / camera.aspect) * 180 / Math.PI);
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360);
   fire.m.uniforms.scale.value = smoke.m.uniforms.scale.value = lanterns.m.uniforms.scale.value = sc;
@@ -958,11 +1026,14 @@ const updateHUD = (dt, firing) => {
     else if (atLair(p)) h = 'E: Im Hort rasten';
     else if (obsTarget) h = `Q gedrückt halten: ${obsTarget.revealed ? obsTarget.name : 'Verdächtiges Gebäude'} beobachten`;
     else if (dragon.state === 'landed' && p.distanceTo(dragon.pos) > 40) h = 'F: Drache rufen';
-    if (coarse) h = h.replace(/^E:/, 'Aktion:').replace(/^Q gedrückt halten:/, 'Beobachten halten:').replace(/^F:/, '');
+    ctxLabel = /^E: Aufsteigen/.test(h) ? 'Aufsteigen' : /^E: Mit/.test(h) ? 'Reden' : /^E: Im Hort/.test(h) ? 'Rasten' : '';
+    ctxOk = !!ctxLabel;
+    if (coarse) h = /^E:/.test(h) ? '' : h.replace(/^Q gedrückt halten:/, 'Beobachten halten:').replace(/^F:/, '');
     ui.hint.textContent = h;
   } else if (mode === 'fly' && !ui.hint.textContent.startsWith('Dein Drache ist erschöpft') && !ui.hint.textContent.startsWith('Zu weit')) {
     const hgt = dragon.pos.y - G(dragon.pos.x, dragon.pos.z);
-    ui.hint.textContent = hgt < 14 * D.size + 4 && H(dragon.pos.x, dragon.pos.z) > .8 ? (coarse ? 'Landen möglich' : 'E: Landen') : '';
+    ctxOk = hgt < 14 * D.size + 4 && H(dragon.pos.x, dragon.pos.z) > .8;
+    ui.hint.textContent = ctxOk ? (coarse ? 'Landen möglich' : 'E: Landen') : '';
   }
   ui.prog.classList.toggle('on', obsP > 0 && mode === 'foot'); bar(ui.progb, obsP);
   hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
@@ -975,6 +1046,7 @@ const updateHUD = (dt, firing) => {
 
 const step = dt => {
   T += dt;
+  pollPad(dt);
   const L = updateTime(dt);
   let firing = false;
   if (mode !== 'menu') updateCity(dt);

@@ -23,9 +23,10 @@ const updateShadow = focus => {
   const t = 340 / (quality === 2 ? 2048 : 1024);
   shadowFocus.set(Math.round(focus.x / t) * t, Math.round(focus.y / t) * t, Math.round(focus.z / t) * t);
   sunL.target.position.copy(shadowFocus);
-  const d = sunDir.y > .02 ? sunDir : tmpSun.set(sunDir.x, .02, sunDir.z).normalize();
+  // Tagsüber Sonne, nachts Mond (gespiegelt über den Himmel); in der Dämmerung flach über dem Horizont
+  const d = sunDir.y > .02 ? sunDir : sunDir.y < -.12 ? tmpSun.set(-sunDir.x, Math.max(.35, -sunDir.y), sunDir.z).normalize() : tmpSun.set(sunDir.x, .02, sunDir.z).normalize();
   sunL.position.copy(shadowFocus).addScaledVector(d, 600);
-  sunL.castShadow = sunDir.y > -.02;
+  sunL.castShadow = sunDir.y > -.02 || sunDir.y < -.12;
 };
 const tmpSun = new R.Vector3();
 

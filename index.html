@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14121e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Drache 3D</title>
 <meta name="claude:search" content="Drache 3D ist ein Prototyp für ein Drachen-Strategiespiel im Browser. Man reitet einen jungen Drachen aus der Ich-Perspektive über ein mittelalterliches Istanbul bei Sonnenuntergang, schleicht als Spion zu Fuß durch die Gassen, wirbt Informanten an und greift die Stützpunkte eines Drachenjäger-Ordens an. Die Stadt rüstet mit der Zeit durch die Zeitalter auf. Mischung aus Schleichspiel, Flugspiel und Aufbaustrategie.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,8 +38,6 @@ p{margin:0 0 14px;max-width:60ch}
 .touchnote{display:none}.coarse .touchnote{display:block}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
 .panel{position:absolute;background:var(--panel);border-radius:14px;padding:10px 12px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-#lp{left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:min(250px,44vw)}
-#rp{right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:min(250px,44vw);text-align:right}
 .lbl{font-size:14px;font-weight:800;margin:0 0 4px}
 .bar{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:5px}
 .bar i{position:absolute;inset:0;transform-origin:left;transition:transform .2s;background:linear-gradient(90deg,#8d1410,#e2412e)}
@@ -51,16 +54,12 @@ p{margin:0 0 14px;max-width:60ch}
 #susp .bar{height:10px}#susp .bar i{background:linear-gradient(90deg,#e9d36a,#f0902a)}
 #susp.hot .bar i{background:#ff3d2e}#susp.hot span{color:#ff8a70}
 #susp span{font-weight:800;font-size:15px;text-shadow:0 1px 4px #000}
-#hint{position:absolute;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);font-weight:800;font-size:18px;text-shadow:0 2px 6px #000;text-align:center;white-space:nowrap}
 #prog{position:absolute;left:50%;bottom:calc(56px + env(safe-area-inset-bottom));transform:translateX(-50%);width:220px;opacity:0}
 #prog.on{opacity:1}#prog i{background:var(--gold)}
 #toast{position:absolute;left:0;right:0;top:24%;text-align:center;font:800 clamp(24px,4vw,40px)/1.1 Cinzel,serif;color:var(--gold);text-shadow:0 3px 0 #5a2a08,0 0 30px rgba(0,0,0,.7);opacity:0;transition:opacity .35s;padding:0 16px}
 #toast.on{opacity:1}
-#log{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:min(420px,60vw);display:flex;flex-direction:column;gap:4px;font-size:15px}
 #log div{background:var(--panel);padding:5px 10px;border-radius:8px;transition:opacity 1s}
 #log div.old{opacity:0}
-#mini{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;border:3px solid rgba(242,193,78,.7);background:#1e4a68}
-#mute{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:calc(172px + env(safe-area-inset-bottom));pointer-events:auto;font-size:14px;padding:4px 14px;min-height:34px;background:var(--panel);color:var(--ink);box-shadow:none}
 #hurt{position:absolute;inset:0;box-shadow:inset 0 0 140px 50px rgba(200,0,0,.7);opacity:0;transition:opacity .25s}
 #cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.55);opacity:0}
 #dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:15;width:min(440px,92vw);background:rgba(20,18,30,.94);border:2px solid rgba(242,193,78,.5);border-radius:18px;padding:20px}
@@ -79,28 +78,66 @@ p{margin:0 0 14px;max-width:60ch}
 #msg p,#pause p{margin:0 auto 20px}
 #touch{display:none}
 .coarse #touch{display:block}
-#stick{position:absolute;left:0;bottom:0;width:42%;height:65%;pointer-events:auto}
-#look{position:absolute;left:42%;right:0;top:20%;bottom:0;pointer-events:auto}
-#knob{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);display:none}
-#knob i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.45)}
-#tbtns{position:absolute;right:calc(170px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:8px;width:min(270px,50vw);pointer-events:none}
-.tb{pointer-events:auto;min-width:76px;min-height:48px;padding:0 10px;border-radius:24px;display:grid;place-items:center;font-weight:800;font-size:14px;background:rgba(20,20,30,.6);border:2px solid rgba(255,255,255,.4);text-align:center}
-.tb.big{min-width:96px;min-height:64px;border-radius:32px;background:rgba(216,64,44,.6);font-size:16px}
-.tb.on{background:rgba(242,193,78,.6);color:#1a1005}
-.coarse #log{bottom:auto;top:calc(190px + env(safe-area-inset-top));width:min(300px,48vw);font-size:13px}
-.coarse #mini{width:120px;height:120px}
-.coarse #mute{display:none}
-@media (max-width:700px){#lp,#rp{padding:8px 10px}.lbl{font-size:12px}.mini{font-size:12px}#city{font-size:14px}#hint{font-size:15px;white-space:normal;width:90vw}#menu{background:rgba(14,12,24,.8);align-items:flex-start}}
-@media (orientation:portrait) and (pointer:coarse){#tbtns{right:12px;bottom:calc(140px + env(safe-area-inset-bottom));width:60vw}#log{display:none}}
+@media (max-width:700px){#lp,#rp{padding:8px 10px}.lbl{font-size:12px}.mini{font-size:12px}#city{font-size:14px}#menu{background:rgba(14,12,24,.8);align-items:flex-start}}
 @media (max-height:520px){
   #menu{align-items:flex-start}h1{font-size:40px}.sub{font-size:17px;margin:4px 0 10px}#menu p{font-size:15px;margin-bottom:10px}
-  #lp,#rp{width:170px;padding:6px 9px;border-radius:10px}.lbl{font-size:11px;margin-bottom:2px}.bar{height:7px;margin-bottom:3px}.bar.xp{height:3px}
+  #lp,#rp{width:160px;padding:6px 9px;border-radius:10px}.lbl{font-size:11px;margin-bottom:2px}.bar{height:7px;margin-bottom:3px}.bar.xp{height:3px}
   .mini{font-size:11px;margin-bottom:2px}#city{font-size:13px}#gold{font-size:12px}#clock,#eran{display:none}
   #toast{font-size:24px;top:30%}#log{display:none}
-  #hint{bottom:auto;top:calc(46px + env(safe-area-inset-top));font-size:14px;width:auto;max-width:40vw;white-space:normal}
   #prog{bottom:auto;top:calc(80px + env(safe-area-inset-top))}
-  .coarse #mini{width:96px;height:96px}#tbtns{right:calc(118px + env(safe-area-inset-right));width:min(250px,40vw)}
-  .tb{min-width:64px;min-height:40px;font-size:13px}.tb.big{min-width:80px;min-height:56px}
+}
+
+/* ---- HUD: Infos oben links, Karte + Systemknöpfe oben rechts, Aktionen unten rechts, Joystick unten links ---- */
+#tl{position:absolute;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px;width:min(230px,42vw)}
+#lp,#rp{position:static;width:auto;padding:8px 10px;border-radius:12px;background:rgba(12,14,24,.42)}
+#rp{text-align:left}
+#log{display:flex;flex-direction:column;gap:3px;font-size:13px}
+#log div{background:rgba(12,14,24,.42);padding:4px 8px;border-radius:8px;transition:opacity 1s}
+#hint{position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);font-weight:800;font-size:17px;text-shadow:0 2px 6px #000;text-align:center;max-width:min(520px,70vw)}
+#mini{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:118px;height:118px;border-radius:50%;border:2px solid rgba(242,193,78,.55);background:#1e4a68;pointer-events:auto;cursor:pointer;opacity:.92}
+#sys{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 126px);display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.ib{pointer-events:auto;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(12,14,24,.38);border:1.5px solid rgba(255,255,255,.28);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.ib svg{width:20px;height:20px}
+.ib:hover{background:rgba(12,14,24,.6)}
+.ib.off{opacity:.55}
+#keyl{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:60vw;font-size:12px;opacity:.85}
+#keyl span{background:rgba(12,14,24,.42);border-radius:8px;padding:3px 8px}
+#keyl b{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:4px;padding:0 5px;margin-right:4px;font-size:11px}
+.coarse #keyl{display:none}
+.coarse #log{display:none}
+/* Touch: schwebender Joystick links, Umschauen rechts, Aktionsbogen unten rechts */
+#stick{position:absolute;left:0;bottom:0;width:48%;height:62%;pointer-events:auto}
+#look{position:absolute;left:48%;right:0;top:0;bottom:0;pointer-events:auto}
+#knob{position:absolute;left:calc(84px + env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:104px;height:104px;margin:0 0 -52px -52px;border-radius:50%;border:2px solid rgba(255,255,255,.32);background:rgba(255,255,255,.05);opacity:.45;transition:opacity .2s}
+#knob.on{opacity:1;transition:none}
+#knob i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.35);border:1.5px solid rgba(255,255,255,.5)}
+#tbtns{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));width:200px;height:210px;pointer-events:none}
+.tb{position:absolute;pointer-events:auto;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;align-content:center;gap:0;background:rgba(12,14,24,.34);border:1.5px solid rgba(255,255,255,.35);color:#fff;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);touch-action:none}
+.tb svg{width:22px;height:22px}
+.tb small{font-size:9px;font-weight:700;line-height:1;margin-top:2px;opacity:.85;letter-spacing:.02em}
+.tb.p0{right:8px;bottom:8px;width:78px;height:78px;background:rgba(216,64,44,.38);border-color:rgba(255,190,150,.55)}
+.tb.p0 svg{width:30px;height:30px}
+.tb.p1{right:98px;bottom:4px}
+.tb.p2{right:86px;bottom:76px}
+.tb.p3{right:20px;bottom:98px}
+.tb.pill{right:8px;bottom:162px;width:auto;height:36px;border-radius:18px;padding:0 12px;display:flex;gap:6px;font-weight:800;font-size:13px}
+.tb.pill svg{width:18px;height:18px}
+.tb.on{background:rgba(242,193,78,.55);color:#1a1005}
+.tb.dim{opacity:.35}
+.tb.p0.dim{opacity:.5}
+/* Hochformat (Handy): kompakter, Infos schmaler */
+@media (orientation:portrait){
+  #tl{width:min(190px,48vw)}
+  #lp,#rp{padding:6px 8px}.lbl{font-size:11px;margin-bottom:2px}.bar{height:7px;margin-bottom:3px}.bar.xp{height:3px}
+  .mini{font-size:11px;margin-bottom:2px}#city{font-size:13px}#gold{font-size:12px}#eran,#found{display:none}
+  #mini{width:92px;height:92px}#sys{top:calc(max(10px,env(safe-area-inset-top)) + 100px)}
+  #hint{bottom:calc(240px + env(safe-area-inset-bottom));font-size:15px}
+  #toast{font-size:24px}
+}
+@media (max-height:520px){
+  #tl{width:160px}#found{display:none}#mini{width:92px;height:92px}#sys{top:calc(max(10px,env(safe-area-inset-top)) + 100px);flex-direction:row-reverse;right:calc(max(10px,env(safe-area-inset-right)) + 0px)}
+  .ib{width:36px;height:36px}.ib svg{width:18px;height:18px}
+  #hint{font-size:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -121,7 +158,7 @@ p{margin:0 0 14px;max-width:60ch}
       <b>V</b><span>Ich- oder Außenperspektive</span>
       <b>M</b><span>Karte · <b>P</b> Pause · <b>N</b> Ton</span>
     </div>
-    <p class="touchnote">Links ziehen zum Laufen und Lenken, rechts ziehen zum Umsehen. Am besten im Querformat spielen.</p>
+    <p class="touchnote">Links: Joystick zum Laufen und Lenken. Rechts: ziehen zum Umsehen. Tipp: Querformat und „Zum Home-Bildschirm“ für Vollbild.</p>
     <div class="row"><button id="bCont" hidden>Weiterspielen</button><button id="bNew">Neues Spiel</button><button class="gfx ghost">Grafik</button></div>
     <p class="small">Prototyp · Fortschritt wird in diesem Browser gespeichert.</p>
   </div>
@@ -129,6 +166,7 @@ p{margin:0 0 14px;max-width:60ch}
 <div id="hud" hidden>
   <div id="hurt"></div>
   <div id="cross"></div>
+  <div id="tl">
   <div class="panel" id="lp">
     <div class="lbl" id="dl">Drache</div>
     <div class="bar"><i id="bhp"></i></div>
@@ -148,13 +186,15 @@ p{margin:0 0 14px;max-width:60ch}
     <div class="bar al"><i id="alarmb"></i></div>
     <div class="mini" id="found" style="margin:4px 0 0"></div>
   </div>
+  <div id="log"></div>
+  </div>
   <div id="susp"><span id="suspl">Verdacht</span><div class="bar"><i id="suspb"></i></div></div>
   <div id="toast"></div>
   <div class="bar" id="prog"><i id="progb"></i></div>
   <div id="hint"></div>
-  <div id="log"></div>
-  <canvas id="mini" width="300" height="300"></canvas>
-  <button id="mute">Ton an</button>
+  <canvas id="mini" width="300" height="300" title="Karte (M)"></canvas>
+  <div id="sys"></div>
+  <div id="keyl"></div>
   <div id="touch">
     <div id="stick"><div id="knob"><i></i></div></div>
     <div id="look"></div>

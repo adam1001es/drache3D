@@ -1,0 +1,9 @@
+{
+  "name": "Drache 3D",
+  "short_name": "Drache 3D",
+  "start_url": ".",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#14121e",
+  "theme_color": "#14121e"
+}
