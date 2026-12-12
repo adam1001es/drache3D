@@ -365,7 +365,7 @@ class PS {
     const at = this.g.attributes; at.position.needsUpdate = at.col.needsUpdate = at.size.needsUpdate = true;
   }
 }
-const fire = new PS(coarse ? 900 : 1400, true), smoke = new PS(coarse ? 600 : 900, false);
+const fire = new PS(coarse ? 1600 : 2200, true), smoke = new PS(coarse ? 600 : 900, false);
 const F0 = [1, .95, .65], F1 = [.9, .14, .02], SM0 = [.2, .18, .17], SM1 = [.5, .48, .46];
 const burst = (x, y, z, n, spd, big) => {
   for (let i = 0; i < n; i++) {

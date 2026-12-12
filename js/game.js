@@ -756,7 +756,8 @@ const updateFly = (dt, L) => {
   const backMode = false; void back;
   if (S.dfire < 1) fireLock = true; else if (S.dfire > 10) fireLock = false;
   const firing = keys.Space && !fireLock;
-  S.dst = clamp(S.dst - dt * (.9 + Math.max(0, d.pitch) * 3 + (boost ? 6 : 0)), 0, D.st);
+  // Ausdauer: Gleiten und Sinken erholt, Steigen und Turbo kosten (deutlich weniger als vorher)
+  S.dst = clamp(S.dst - dt * (.25 + Math.max(0, d.pitch) * 1.4 + (boost ? 3 : 0) - (d.pitch < -.12 ? 1.6 : 0)), 0, D.st);
   S.dfire = clamp(S.dfire + dt * (firing ? -10 : 11), 0, D.fire);
   /* Nah am Boden oder an einem Dach: ohne Turbo und ohne Hochziehen bremst er sanft ab, je tiefer desto langsamer */
   const clear = 2.2 * D.size;
@@ -819,18 +820,20 @@ const updateFly = (dt, L) => {
   let want = 0;
   { const L2 = 24 * D.size, ax = d.pos.x + hx * L2, az = d.pos.z + hz * L2;
     const drop = d.pos.y - surfaceH(ax, az);
-    if (drop < 90) want = clamp(Math.atan2(drop, L2) + d.pitch, 0, 1.1) * clamp((90 - drop) / 30, 0, 1); }
+    if (drop < 90) want = clamp(Math.atan2(drop, L2) + d.pitch, 0, .8) * clamp((90 - drop) / 30, 0, 1); }
   d.aim += (want - d.aim) * Math.min(1, dt * 4);
   /* Feuer speien */
   if (firing) {
     d.g.updateMatrixWorld();
     mouthPos(mouth);
-    const n = coarse ? 7 : 9;
+    // Sattel-Ansicht: Feuer kommt sichtbar vorn aus dem Maul vor der Kamera
+    if (S.cam === 'fp') camera.localToWorld(mouth.set(0, -1.3, -6));
+    const n = coarse ? 11 : 14;
     const fp = d.pitch - d.aim, fdx = -Math.sin(d.yaw) * Math.cos(fp), fdy = Math.sin(fp), fdz = -Math.cos(d.yaw) * Math.cos(fp);
     for (let i = 0; i < n; i++) {
-      const s = D.fireSpd + rnd(0, 20);
-      const vx = fdx * s + d.vel.x + rnd(-6, 6), vy = fdy * s + d.vel.y + rnd(-6, 6), vz = fdz * s + d.vel.z + rnd(-6, 6), o = rnd(0, .03);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.55, .8), 1 * D.size, rnd(9, 14) * D.size, F0, F1, 1, { drag: 1.5, rise: 9, dmg: 1 });
+      const s = D.fireSpd * 1.15 + rnd(0, 25);
+      const vx = fdx * s + d.vel.x + rnd(-8, 8), vy = fdy * s + d.vel.y + rnd(-8, 8), vz = fdz * s + d.vel.z + rnd(-8, 8), o = rnd(0, .04);
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95), 1.4 * D.size, rnd(13, 20) * D.size, F0, F1, 1, { drag: 1.4, rise: 8, dmg: 1 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
