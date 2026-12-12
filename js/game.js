@@ -107,6 +107,9 @@ const onPress = code => {
   if (code === 'KeyV' && mode === 'fly') { S.cam = S.cam === 'fp' ? 'tp' : 'fp'; }
   if (code === 'KeyR' && mode === 'fly') fireball();
   if (code === 'KeyT' && mode === 'fly') roar();
+  if (code === 'KeyG' && mode === 'fly') startTrick('loop');
+  if (code === 'KeyH' && mode === 'fly') startTrick('roll');
+  if (code === 'trick' && mode === 'fly') startTrick(Math.abs(stick.x) > .4 || keys.KeyA || keys.KeyD ? 'roll' : 'loop');
 };
 addEventListener('keydown', e => {
   if (e.code === 'Tab') e.preventDefault();
@@ -160,6 +163,7 @@ if (coarse) document.documentElement.classList.add('coarse');
 let runToggle = false, tbKey = '', sysKey = '', ctxLabel = '', ctxOk = true, sysOpen = false;
 const IC = {
   fire: '<path d="M12 2.5c.8 3.6 5.5 5.6 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.8 1.6-4.3 2.2-6.6 1.6 1.1 2.6 2.8 2.6 4.7 1.2-2.3 1.4-5.4.7-8.9z"/>',
+  loop: '<path d="M12 20a7 7 0 1 1 6.5-4.4M18.5 15.6l.3-3.6M18.5 15.6l-3.5-.6"/>',
   turbo: '<path d="M6 17l6-5-6-5M13 17l6-5-6-5"/>',
   ball: '<circle cx="15" cy="9" r="4.5"/><path d="M11.5 12.5L4 20M10 9.5l-5 2.5M14.5 13.5l-2.5 5.5"/>',
   roar: '<path d="M3 9.5v5h4l5 4v-13l-5 4H3zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -180,7 +184,7 @@ const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const buildButtons = () => {
   const L = dL();
   const set = mode === 'fly'
-    ? [['p0', 'fire', 'Feuer', 'Space', 1], ['p1', 'turbo', 'Turbo', 'ShiftLeft', 1], L >= 3 && ['p2', 'ball', 'Feuerball', 'KeyR'], L >= 7 && ['p3', 'roar', 'Brüllen', 'KeyT']]
+    ? [['p0', 'fire', 'Feuer', 'Space', 1], ['p1', 'turbo', 'Turbo', 'ShiftLeft', 1], L >= 3 && ['p2', 'ball', 'Feuerball', 'KeyR'], L >= 7 && ['p3', 'roar', 'Brüllen', 'KeyT'], ['p4', 'loop', 'Kunststück', 'trick']]
     : [['p0', 'act', ctxLabel || 'Aktion', 'KeyE'], ['p1', 'turbo', 'Rennen', 'run'], ['p2', 'eye', 'Beobachten', 'KeyQ', 1], ['p3', 'call', 'Drache rufen', 'KeyF']];
   const k = mode + L + ctxLabel;
   if (k !== tbKey) {
@@ -209,7 +213,7 @@ const buildButtons = () => {
     }
     /* Tastenleiste für Laptop/PC */
     const kl = mode === 'fly'
-      ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['E', 'Landen'], ['V', 'Kamera'], ['M', 'Karte']]
+      ? [['W A S D', 'Lenken'], ['Leertaste', 'Feuer'], ['Shift', 'Turbo'], L >= 3 && ['R', 'Feuerball'], L >= 7 && ['T', 'Brüllen'], ['G / H', 'Looping / Rolle'], ['loslassen', 'Schweben'], ['E', 'Landen'], ['V', 'Kamera'], ['M', 'Karte']]
       : [['W A S D', 'Laufen'], ['E', 'Aktion'], ['Q halten', 'Beobachten'], ['Shift', 'Rennen'], ['F', 'Drache rufen'], ['Maus ziehen', 'Kamera']];
     ui.keyl.innerHTML = kl.filter(Boolean).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   }
@@ -228,7 +232,7 @@ const pollPad = dt => {
   const hold = (i, code) => { const b = !!btn(i); if (b !== !!pad.prev[i]) keys[code] = b; };
   const tap = (i, code) => { if (btn(i) && !pad.prev[i]) onPress(code); };
   hold(7, mode === 'fly' ? 'Space' : 'KeyQ'); hold(6, 'ShiftLeft');
-  tap(0, 'KeyE'); tap(1, mode === 'fly' ? 'KeyT' : 'KeyF'); tap(3, 'KeyV'); tap(9, 'Escape'); tap(8, 'KeyM');
+  tap(0, 'KeyE'); tap(1, mode === 'fly' ? 'KeyT' : 'KeyF'); tap(3, 'KeyV'); tap(9, 'Escape'); tap(8, 'KeyM'); if (mode === 'fly') { tap(4, 'KeyG'); tap(5, 'KeyH'); }
   if (mode === 'fly') tap(2, 'KeyR'); else hold(2, 'KeyQ');
   pad.prev = gp.buttons.map((b, i) => !!btn(i));
 };
@@ -298,7 +302,7 @@ const captured = () => {
 const nearDragon = p => Math.hypot(p.x - dragon.pos.x, p.z - dragon.pos.z) < 6 + D.size * 4 && Math.abs(p.y - dragon.pos.y) < 30;
 const mount = () => {
   if (S.wounded > 0) { toast(`Dein Drache ist verletzt (${Math.ceil(S.wounded)} s Ruhe)`); return; }
-  mode = 'fly'; dragon.state = 'ridden'; dragon.pitch = .5; dragon.speed = D.speed * .6; dragon.pos.y += 2;
+  mode = 'fly'; dragon.state = 'ridden'; dragon.trick = null; dragon.hover = 0; dragon.pitch = .5; dragon.speed = D.speed * .6; dragon.pos.y += 2;
   rider.g.visible = false; closeDialog(); tbKey = '';
   if (S.hunted) { S.hunted = false; S.susp = 0; S.alarm = clamp(S.alarm + 15, 0, 100); for (const n of npcs) if (n.state === 'chase') n.state = 'patrol'; log('Auf dem Drachen entkommen, aber die Stadt hat ihn gesehen.'); }
   sfx.tone(120, 240, .5, 'sawtooth', .08);
@@ -718,11 +722,23 @@ const steerFlight = (dt, turn, pin, boost, slow = 1) => {
   d.vel.copy(d.fwd).multiplyScalar(d.speed);
   d.pos.addScaledVector(d.vel, dt);
 };
+const startTrick = type => {
+  const d = dragon;
+  if (d.trick || mode !== 'fly') return;
+  if (d.pos.y - surfaceH(d.pos.x, d.pos.z) < 30 * D.size) { toast('Zu tief für Kunststücke'); return; }
+  if (S.dst < 8) { toast('Zu erschöpft'); return; }
+  S.dst -= 6; d.hover = 0;
+  d.trick = { type, t: 0, p0: clamp(d.pitch, -.3, .3), r0: d.roll, dir: (stick.x > 0 || keys.KeyD) ? -1 : 1 };
+  sfx.tone(260, 520, .5, 'sawtooth', .06);
+};
 const updateFly = (dt, L) => {
   const d = dragon;
   let turn = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) - stick.x;
   let pin = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
   turn = clamp(turn, -1, 1); pin = clamp(pin, -1, 1);
+  /* Schweben: ohne Lenken bremst er ab und bleibt flatternd auf der Stelle */
+  const idle = !turn && !pin && !(keys.ShiftLeft || keys.ShiftRight) && !d.trick;
+  d.hover += ((idle ? 1 : 0) - d.hover) * Math.min(1, dt * (idle ? 1.8 : 3));
   const rad = Math.hypot(d.pos.x, d.pos.z + 100);
   if (Math.max(Math.abs(d.pos.x), Math.abs(d.pos.z)) > 1450) {
     let w = Math.atan2(d.pos.x, d.pos.z) - d.yaw; w = Math.atan2(Math.sin(w), Math.cos(w)); turn = clamp(turn + w, -1.2, 1.2);
@@ -740,8 +756,22 @@ const updateFly = (dt, L) => {
   const clear = 2.2 * D.size;
   const sH0 = surfaceH(d.pos.x, d.pos.z), hgt0 = d.pos.y - sH0, landable = sH0 > .8;
   const calm = !boost && !firing && pin < .1;
-  const slow = calm && landable ? clamp((hgt0 - clear) / (9 * D.size), .3, 1) : 1;
-  steerFlight(dt, turn, pin, boost, slow);
+  let slow = calm && landable ? clamp((hgt0 - clear) / (9 * D.size), .3, 1) : 1;
+  slow = Math.min(slow, 1 - d.hover);
+  if (d.hover > .2) d.speed *= Math.exp(-d.hover * 1.6 * dt);
+  if (d.trick) {
+    /* Kunststücke: Looping (Nase hoch, einmal ganz herum) oder Fassrolle */
+    const k = d.trick, dur = k.type === 'loop' ? 2.4 : 1.1; k.t += dt;
+    const u = Math.min(1, k.t / dur), e = u * u * (3 - 2 * u);
+    if (k.type === 'loop') { d.pitch = k.p0 + e * Math.PI * 2; d.roll *= .9; }
+    else { d.roll = k.r0 + e * Math.PI * 2 * k.dir; turn = 0; }
+    d.speed = Math.max(d.speed, D.speed * 1.1);
+    d.yaw += turn * .6 * dt;
+    d.fwd.set(-Math.sin(d.yaw) * Math.cos(d.pitch), Math.sin(d.pitch), -Math.cos(d.yaw) * Math.cos(d.pitch));
+    d.vel.copy(d.fwd).multiplyScalar(d.speed); d.pos.addScaledVector(d.vel, dt);
+    if (u >= 1) { d.pitch = k.type === 'loop' ? k.p0 : d.pitch; d.roll = 0; d.trick = null; addXP('d', 3); }
+  } else steerFlight(dt, turn, pin, boost, slow);
+  if (d.hover > .05) d.pos.y += Math.sin(T * 2.6) * .9 * d.hover * dt;
   addXP('d', dt * .4);
   /* Boden & Gebäude: über Dächer gleitet er hinweg, nur harte Stöße tun weh */
   const g = H(d.pos.x, d.pos.z);
@@ -854,12 +884,12 @@ const animateDragon = (dt, firing) => {
   const flying = d.state !== 'landed' && d.state !== 'crashed';
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
-  d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5);
+  d.flap += dt * (gliding ? 2 : climbing ? 8.5 : 5.5 + (d.hover || 0) * 2.5);
   const modelPosed = poseModel(dt, 1 - d.fold, gliding, firing, d.state === 'landed' ? d.walk || 0 : 0, mode === 'fly' ? d.aim : 0);
   const amp = (gliding ? .1 : .6) * (1 - d.fold), f = Math.sin(d.flap);
   d.g.position.copy(d.pos);
   if (flying) d.g.position.y -= f * .3 * d.size; else d.g.position.y += 1.5 * d.size;
-  d.g.rotation.set(d.pitch, d.yaw, d.roll);
+  d.g.rotation.set(d.pitch + (flying ? (d.hover || 0) * .3 : 0), d.yaw, d.roll);
   for (const w of d.wings) {
     w.sh.rotation.z = w.s * (f * amp + .1 - d.fold * .5); w.sh.rotation.y = -w.s * 1.15 * d.fold;
     w.el.rotation.z = w.s * (Math.sin(d.flap - .7) * amp * .8 - d.fold * 1.4);
