@@ -101,7 +101,7 @@ const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 const MODELS = {
   /* Baby-Drache (Stufe 1–3): schaut nach -X, linker Flügel auf +Z, Nicken um Z */
   dragon: {
-    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], walk: /walk/i,
+    url: 'assets/dragon.json', len: 15, rotY: -Math.PI / 2, ground: 1.55, eye: [0, 8.5, 5.5], seat: [0, 4.9, -0.6], walk: /walk/i,
     mouth: 'bone_10', pitch: Z,
     // [Knochen, Achse, Winkel beim Fliegen, Anteil Flügelschlag]
     wings: [['bone_44', X, -1.2, -1], ['bone_56', X, 1.2, 1], ['bone_44', Y, .25, 0], ['bone_56', Y, -.25, 0]],
@@ -111,7 +111,7 @@ const MODELS = {
   },
   /* Erwachsener Drache (ab Stufe 4): schaut nach +Z, Nicken um X */
   dragonAdult: {
-    url: 'assets/dragon_adult.json', len: 22, rotY: Math.PI, ground: 1.55, eye: [0, 10.5, 1.8], walk: /walk/i,
+    url: 'assets/dragon_adult.json', len: 22, rotY: Math.PI, ground: 1.55, eye: [0, 10.5, 1.8], seat: [0, 7.6, -1.7], walk: /walk/i,
     mouth: 'tripoHead_6', pitch: X,
     wings: [['bone_38', Z, .3, 1], ['bone_49', Z, -.3, -1], ['bone_39', Z, -1.0, 0], ['bone_50', Z, 1.0, 0]],
     neck: 'tripoHead_0', head: 'tripoHead_4',
@@ -158,7 +158,7 @@ const useRig = (key, announce) => {
   const old = rig; rig = r;
   for (const k in rigs) if (rigs[k].model) rigs[k].model.visible = rigs[k] === r;
   dragon.body.traverse(c => { if (c.isMesh && !c.isSkinnedMesh && !c.userData.model) c.visible = false; });
-  dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.eye = new R.Vector3(...r.cfg.eye);
+  dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.eye = new R.Vector3(...r.cfg.eye); dragon.seat = new R.Vector3(...r.cfg.seat);
   if (announce && old && typeof grownUp === 'function') grownUp();
 };
 const loadRig = key => {
@@ -290,7 +290,9 @@ const setHero = key => {
         n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false;
         n.material.envMapIntensity = .6;
       });
-      rider.g.add(o); h.model = o;
+      rider.g.add(o); h.model = o; h.home = o.position.clone();
+      h.bones = {}; h.rest = new Map();
+      o.traverse(n => { if (n.isBone) { h.bones[n.name] = n; h.rest.set(n, n.quaternion.clone()); } });
       h.mixer = new R.AnimationMixer(o);
       for (const clip of g.animations) h.acts[clip.name] = h.mixer.clipAction(clip);
       h.idle = h.acts.idle ? 'idle' : h.acts.look_around ? 'look_around' : Object.keys(h.acts)[0];
@@ -304,10 +306,60 @@ const riderPlay = (name, fade = .25) => {
   a.reset().play(); if (riderRig.cur) a.crossFadeFrom(riderRig.cur, fade, false);
   riderRig.cur = a;
 };
+/* Reitpose: dieselbe Figur sitzt im Sattel (Außenperspektive). Modellraum der Figur: schaut nach +Z, links = +X */
+const SIT = [
+  ['L_Thigh', X, -1.45], ['R_Thigh', X, -1.45], ['L_Thigh', Z, .45], ['R_Thigh', Z, -.45],
+  ['L_Calf', X, 1.5], ['R_Calf', X, 1.5],
+  ['Spine01', X, .12],
+  ['L_Upperarm', Z, -1.25], ['R_Upperarm', Z, 1.25], ['L_Upperarm', X, -.7], ['R_Upperarm', X, -.7],
+  ['L_Forearm', X, -.9], ['R_Forearm', X, -.9]
+];
+const heroTurn = (h, name, ax, a) => {
+  const b = h.bones[name]; if (!b) return;
+  b.parent.updateMatrixWorld(); b.parent.getWorldQuaternion(qP);
+  vA.set(ax[0], ax[1], ax[2]).applyQuaternion(qM).applyQuaternion(qP.invert()).normalize();
+  b.quaternion.premultiply(qA.setFromAxisAngle(vA, a)); b.updateMatrixWorld(true);
+};
+const heroRest = h => { for (const [b, q] of h.rest) b.quaternion.copy(q); };
+let heroSeated = null;
+const SEAT_SCALE = 1.5;
+const heroSeat = on => {
+  const h = riderRig;
+  if (!h.model) return false;
+  if (on && heroSeated !== h) {
+    if (heroSeated) heroSeat(false);
+    seated.children.forEach(c => { if (c !== h.model) c.visible = false; });
+    seated.add(h.model); h.model.visible = true;
+    // Im Sattel etwas größer dargestellt, damit die Figur auf dem großen Drachen sichtbar bleibt
+    h.home.s = h.home.s || h.model.scale.x; h.model.scale.setScalar(h.home.s * SEAT_SCALE);
+    h.model.position.copy(h.home).multiplyScalar(SEAT_SCALE); h.model.position.y += -1.0 * SEAT_SCALE;
+    h.mixer.stopAllAction(); heroRest(h);
+    h.model.updateMatrixWorld(true);
+    // Achsen im Modellraum (ohne die 180°-Drehung der Figur)
+    qM.copy(h.model.getWorldQuaternion(qA));
+    for (const [n, ax, a] of SIT) heroTurn(h, n, ax, a);
+    heroSeated = h;
+  } else if (!on && heroSeated) {
+    const s0 = heroSeated; heroSeated = null;
+    heroRest(s0); rider.g.add(s0.model); s0.model.position.copy(s0.home); s0.model.scale.setScalar(s0.home.s);
+    s0.model.visible = s0 === riderRig;
+    s0.cur = s0.acts[s0.idle]; if (s0.cur) s0.cur.reset().play();
+  }
+  return !!heroSeated;
+};
+/* Jubeln (einmal abspielen, danach wieder Stehen/Gehen) */
+const heroCheer = () => {
+  const h = riderRig, a = h.acts && h.acts.cheer;
+  if (!a || heroSeated) return;
+  a.reset(); a.setLoop(R.LoopOnce, 1); a.clampWhenFinished = false; a.play();
+  if (h.cur && h.cur !== a) a.crossFadeFrom(h.cur, .25, false);
+  h.cur = a; h.cheerT = a.getClip().duration - .3;
+};
 /* Gibt false zurück, solange kein Modell geladen ist (dann animiert game.js die Bauklotz-Figur) */
 const riderPose = (dt, speed) => {
   if (!riderRig.model) return false;
-  if (speed > .1) { riderPlay('walk'); riderRig.acts.walk.timeScale = speed / 4.8; }
+  if (riderRig.cheerT > 0 && speed < .1) riderRig.cheerT -= dt;
+  else if (speed > .1) { riderRig.cheerT = 0; riderPlay('walk'); riderRig.acts.walk.timeScale = speed / 4.8; }
   else riderPlay(riderRig.idle, .4);
   riderRig.mixer.update(dt);
   if (rider.fez.visible && riderRig.head) {

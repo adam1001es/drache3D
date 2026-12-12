@@ -180,7 +180,7 @@ const addXP = (who, n) => {
     }
   } else {
     const L0 = rL(); S.rxp += n;
-    if (rL() > L0) { toast(`Reiter Stufe ${rL()}`, 2.5); log(`Reiter Stufe ${rL()}: unauffälliger und schneller beim Beobachten.`); sfx.tone(400, 800, .5, 'triangle', .1); }
+    if (rL() > L0) { if (mode === 'foot') heroCheer(); toast(`Reiter Stufe ${rL()}`, 2.5); log(`Reiter Stufe ${rL()}: unauffälliger und schneller beim Beobachten.`); sfx.tone(400, 800, .5, 'triangle', .1); }
   }
 };
 const reveal = (t, weak, how) => {
@@ -246,6 +246,7 @@ const dismount = () => {
   const rx = Math.cos(dragon.yaw) * 5 * D.size, rz = -Math.sin(dragon.yaw) * 5 * D.size;
   rider.pos.set(dragon.pos.x + rx, 0, dragon.pos.z + rz); rider.pos.y = G(rider.pos.x, rider.pos.z);
   rider.g.visible = true; camYaw = dragon.yaw; look.fpYaw = look.fpPitch = 0;
+  if (S.cheer) { S.cheer = false; setTimeout(heroCheer, 300); }
   if (cityD(dragon.pos.x, dragon.pos.z) > .15) log('Dein Drache steht mitten in der Stadt. Das bleibt nicht unbemerkt.');
 };
 const callDragon = () => {
@@ -322,6 +323,7 @@ const destroyTarget = t => {
   for (const g of t.guns) scene.remove(g.m); t.guns = [];
   burnTarget(t); burst(t.x, t.base + t.d.h * .6, t.z, 90, 45, true); sfx.boom(1, 600, 2); shake = 1;
   S.gold += 60; addXP('d', 150); S.alarm = clamp(S.alarm + 25, 0, 100);
+  if (mode === 'foot') heroCheer(); else S.cheer = true;
   toast(`${t.name} zerstört!`, 2.5); log(`${t.name} zerstört. +60 Gold.`);
   if (t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead)) log('Die Sperrkette versinkt im Goldenen Horn.');
   if (t.id === 'galata') log('Ohne Kommandoposten rüstet die Stadt langsamer auf.');
@@ -751,7 +753,9 @@ const animateDragon = (dt, firing) => {
   d.head.rotation.y = flying ? 0 : Math.sin(T * .4) * .3;
   for (const l of d.legs) l.position.y = flying ? -.85 : -1.25;
   seated.visible = mode === 'fly' && S.cam === 'tp' || d.state === 'falling';
-  if (d.eye) seated.position.set(d.eye.x * d.size, d.eye.y * d.size - 1.05, d.eye.z * d.size); else seated.position.set(0, 1.12 * d.size, .2 * d.size);
+  if (d.seat && heroSeated) seated.position.copy(d.seat).multiplyScalar(d.size);
+  else if (d.eye) seated.position.set(d.eye.x * d.size, d.eye.y * d.size - 1.05, d.eye.z * d.size); else seated.position.set(0, 1.12 * d.size, .2 * d.size);
+  heroSeat(seated.visible);
   d.visible = d.state !== 'crashed';
   d.g.visible = d.state !== 'crashed';
   const gy = Math.max(H(d.pos.x, d.pos.z), 0);
