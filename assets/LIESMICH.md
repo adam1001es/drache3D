@@ -18,3 +18,7 @@ Die `.glb` sind die Originaldateien; geladen wird die `.json`-Fassung (glTF mit 
 `ride_baby.json` / `ride_adult.json`: Nahmodelle (Hals, Sattel, Flügelansätze) für die Reiter-Perspektive,
 eingestellt in `RIDES` (`js/gfx.js`). Die Originale waren meshopt-komprimiert; die `.json` sind entpackt,
 weil der Three.js-Loader ohne Zusatz-Decoder keine meshopt-Daten liest.
+
+## Spielfigur
+`rider.json` (aus `rider.glb`): Heldin zu Fuß mit den Animationen walk, look_around, cheer, angry_03.
+Einstellungen in `RIDER` (`js/gfx.js`).

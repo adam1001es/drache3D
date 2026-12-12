@@ -546,8 +546,12 @@ const updateFoot = dt => {
   }
   p.y = G(p.x, p.z);
   const mv = m > .05 ? 1 : 0, sw = Math.sin(rider.walk) * .7 * mv;
-  rider.legs[0].rotation.x = sw; rider.legs[1].rotation.x = -sw; rider.arms[0].rotation.x = -sw * .7; rider.arms[1].rotation.x = sw * .7;
-  rider.g.position.set(p.x, p.y + Math.abs(Math.sin(rider.walk)) * .06 * mv, p.z); rider.g.rotation.y = rider.yaw;
+  if (riderPose(dt, mv * (run ? 9.5 : 4.8) * Math.min(1, m))) rider.g.position.set(p.x, p.y, p.z);
+  else {
+    rider.legs[0].rotation.x = sw; rider.legs[1].rotation.x = -sw; rider.arms[0].rotation.x = -sw * .7; rider.arms[1].rotation.x = sw * .7;
+    rider.g.position.set(p.x, p.y + Math.abs(Math.sin(rider.walk)) * .06 * mv, p.z);
+  }
+  rider.g.rotation.y = rider.yaw;
   const disg = S.disguise > 0;
   rider.cape.material = rider.hood.material = disg ? civCols[5] : riderMat.cloak; rider.fez.visible = disg; rider.hood.visible = !disg;
   /* Beobachten */
@@ -947,8 +951,7 @@ const step = dt => {
   fire.update(dt); smoke.update(dt);
   water.material.uniforms.time.value += dt * .6;
   updateCamera(dt);
-  sfx.set(sfx.windG, mode === 'fly' ? .06 + Math.max(0, dragon.speed - 30) * .006 : 0);
-  sfx.set(sfx.seaG, mode === 'foot' ? .03 : 0);
+  // Dauergeräusche (Wind, Meer) sind aus, bis eigene Tonaufnahmen kommen
   if (mode !== 'menu') { updateHUD(dt, firing); saveT -= dt; if (saveT <= 0) { saveT = 15; save(); } }
 };
 const frame = now => {
