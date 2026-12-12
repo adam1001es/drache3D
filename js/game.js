@@ -857,6 +857,7 @@ const updateCamera = dt => {
   const d = dragon;
   fpHands.visible = false; reins[0].visible = reins[1].visible = false;
   if (mode === 'foot' || (mode === 'msg' && dragon.state !== 'menu')) {
+    rideView(false);
     const p = rider.pos, cp = Math.cos(camPitch);
     camT.set(p.x + Math.sin(camYaw) * cp * camDist, p.y + 1.7 + Math.sin(camPitch) * camDist, p.z + Math.cos(camYaw) * cp * camDist);
     camera.position.lerp(camT, 1 - Math.exp(-dt * 12));
@@ -872,8 +873,9 @@ const updateCamera = dt => {
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
     fpHands.visible = true;
     camera.updateMatrixWorld();
-    for (const [i, h, s] of [[0, handL, -1], [1, handR, 1]]) { h.getWorldPosition(tmp); mouthPos(tmp2, s); stretch(reins[i], tmp, tmp2); reins[i].visible = true; }
+    if (rideView(true)) fpHands.visible = false; else for (const [i, h, s] of [[0, handL, -1], [1, handR, 1]]) { h.getWorldPosition(tmp); mouthPos(tmp2, s); stretch(reins[i], tmp, tmp2); reins[i].visible = true; }
   } else {
+    rideView(false);
     const back = 15 * d.size + 4;
     camT.set(d.pos.x + Math.sin(d.yaw + look.fpYaw) * back, d.pos.y + 5 * d.size + 1.5 - Math.sin(d.pitch) * 10, d.pos.z + Math.cos(d.yaw + look.fpYaw) * back);
     camera.position.lerp(camT, 1 - Math.exp(-dt * 5));

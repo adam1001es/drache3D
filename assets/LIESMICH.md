@@ -13,3 +13,8 @@ Nur Modelle verwenden, an denen du die Rechte hast (selbst gemacht, gekauft oder
 `dragon.json` ist der Baby-Drache (Stufe 1–3), `dragon_adult.json` der erwachsene Drache ab Stufe 4
 (`ADULT_LEVEL` in `js/gfx.js`). Knochen-Namen, Achsen und Kamera stehen je Modell in `MODELS`.
 Die `.glb` sind die Originaldateien; geladen wird die `.json`-Fassung (glTF mit eingebetteten Daten).
+
+## Sattel-Ansicht
+`ride_baby.json` / `ride_adult.json`: Nahmodelle (Hals, Sattel, Flügelansätze) für die Reiter-Perspektive,
+eingestellt in `RIDES` (`js/gfx.js`). Die Originale waren meshopt-komprimiert; die `.json` sind entpackt,
+weil der Three.js-Loader ohne Zusatz-Decoder keine meshopt-Daten liest.

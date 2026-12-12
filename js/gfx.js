@@ -185,8 +185,58 @@ const setDragonStage = L => {
   const want = L >= ADULT_LEVEL ? 'dragonAdult' : 'dragon';
   if (want === rigWant && (rig === rigs[want] || rigs[want])) return;
   rigWant = want; loadRig(want); useRig(want, true);
+  if (typeof loadRide === 'function') loadRide(want);
 };
 loadRig('dragon');
+/* Sattel-Ansicht: eigenes Nahmodell (Hals, Sattel, Flügelansätze) nur in der Reiter-Perspektive.
+   Kopf zeigt im Modell nach -X, Flügel auf ±Z. pos: Mitte des Modells relativ zum Drachenkörper, tilt: Neigung nach vorn. */
+const RIDES = {
+  dragon: { url: 'assets/ride_baby.json', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17 },
+  dragonAdult: { url: 'assets/ride_adult.json', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17 }
+};
+const rides = {}, rideFlap = { value: 0 };
+const loadRide = key => {
+  if (rides[key]) return;
+  const r = rides[key] = { g: null }, m = RIDES[key];
+  fetch(m.url, { method: 'HEAD' }).then(res => {
+    if (!res.ok) return;
+    gltfLoader.load(m.url, gl => {
+      const o = gl.scene, g = new R.Group();
+      o.rotation.y = -Math.PI / 2; o.updateMatrixWorld(true);
+      const box = new R.Box3().setFromObject(o), size = box.getSize(new R.Vector3());
+      o.scale.multiplyScalar(m.len / Math.max(size.x, size.y, size.z));
+      o.updateMatrixWorld(true);
+      const c = new R.Box3().setFromObject(o).getCenter(new R.Vector3());
+      o.position.sub(c);
+      g.add(o); g.position.set(...m.pos); g.rotation.x = m.tilt; g.visible = false;
+      o.traverse(n => {
+        n.userData.model = true;
+        if (!n.isMesh) return;
+        n.castShadow = false; n.receiveShadow = true; n.frustumCulled = false;
+        n.material.envMapIntensity = .6;
+        if (n.material.map) n.material.map.anisotropy = 4;
+        // Flügelansätze schlagen mit: Ecken außerhalb des Rumpfs heben und senken sich
+        n.material.onBeforeCompile = sh => {
+          sh.uniforms.flapA = rideFlap;
+          sh.vertexShader = 'uniform float flapA;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n  transformed.y += max(abs(transformed.z) - ' + m.wing.toFixed(3) + ', 0.0) * flapA;');
+        };
+      });
+      dragon.body.add(g); r.g = g;
+    }, undefined, e => console.warn('Sattel-Modell konnte nicht geladen werden:', m.url, e));
+  }).catch(() => {});
+};
+/* true, wenn die Sattel-Ansicht gezeigt wird (dann ist der ganze Drache ausgeblendet) */
+loadRide('dragon');
+const rideView = on => {
+  const key = rig === rigs.dragonAdult ? 'dragonAdult' : 'dragon';
+  if (on) loadRide(key);
+  const r = on && rides[key] && rides[key].g ? rides[key] : null;
+  for (const k in rides) if (rides[k].g) rides[k].g.visible = rides[k] === r;
+  if (rig && rig.model) rig.model.visible = !r;
+  if (r) rideFlap.value = -Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .45);
+  return !!r;
+};
 const poseModel = (dt, fly, glide, firing, walk = 0) => {
   const d = dragon;
   if (!rig || !rig.model) return false;
