@@ -742,7 +742,6 @@ const updateFly = (dt, L) => {
      Stick zurück, stufenweise: bremsen → stehen und langsam rückwärts → rückwärts und sinken */
   d.upT = pin > .1 ? (d.upT || 0) + dt : 0;
   const back = Math.max(0, -pin);
-  if (pin > 0) pin *= lerp(1, .3, clamp((d.upT - .8) / 1.2, 0, 1));
   const idle = !turn && !pin && !(keys.ShiftLeft || keys.ShiftRight) && !d.trick;
   d.hover += ((idle ? 1 : 0) - d.hover) * Math.min(1, dt * (idle ? 1.8 : 3));
   const rad = Math.hypot(d.pos.x, d.pos.z + 100);
@@ -754,7 +753,7 @@ const updateFly = (dt, L) => {
   let boost = (keys.ShiftLeft || keys.ShiftRight) && S.dst > 3;
   const tired = S.dst <= 0;
   if (tired) { pin = Math.min(pin, -.35); boost = false; }
-  const backMode = back > .05 && !tired && !d.trick;
+  const backMode = false; void back;
   if (S.dfire < 1) fireLock = true; else if (S.dfire > 10) fireLock = false;
   const firing = keys.Space && !fireLock;
   S.dst = clamp(S.dst - dt * (.9 + Math.max(0, d.pitch) * 3 + (boost ? 6 : 0)), 0, D.st);
