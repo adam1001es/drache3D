@@ -737,6 +737,11 @@ const updateFly = (dt, L) => {
   let pin = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - stick.y;
   turn = clamp(turn, -1, 1); pin = clamp(pin, -1, 1);
   /* Schweben: ohne Lenken bremst er ab und bleibt flatternd auf der Stelle */
+  /* Stick nach oben: steigen, nach kurzer Zeit wieder fast waagrecht (Sicht bleibt frei).
+     Stick zurück, stufenweise: bremsen → stehen und langsam rückwärts → rückwärts und sinken */
+  d.upT = pin > .1 ? (d.upT || 0) + dt : 0;
+  const back = Math.max(0, -pin);
+  if (pin > 0) pin *= lerp(1, .3, clamp((d.upT - .8) / 1.2, 0, 1));
   const idle = !turn && !pin && !(keys.ShiftLeft || keys.ShiftRight) && !d.trick;
   d.hover += ((idle ? 1 : 0) - d.hover) * Math.min(1, dt * (idle ? 1.8 : 3));
   const rad = Math.hypot(d.pos.x, d.pos.z + 100);
@@ -748,6 +753,7 @@ const updateFly = (dt, L) => {
   let boost = (keys.ShiftLeft || keys.ShiftRight) && S.dst > 3;
   const tired = S.dst <= 0;
   if (tired) { pin = Math.min(pin, -.35); boost = false; }
+  const backMode = back > .05 && !tired && !d.trick;
   if (S.dfire < 1) fireLock = true; else if (S.dfire > 10) fireLock = false;
   const firing = keys.Space && !fireLock;
   S.dst = clamp(S.dst - dt * (.9 + Math.max(0, d.pitch) * 3 + (boost ? 6 : 0)), 0, D.st);
@@ -758,7 +764,7 @@ const updateFly = (dt, L) => {
   const calm = !boost && !firing && pin < .1;
   let slow = calm && landable ? clamp((hgt0 - clear) / (9 * D.size), .3, 1) : 1;
   slow = Math.min(slow, 1 - d.hover);
-  if (d.hover > .2) d.speed *= Math.exp(-d.hover * 1.6 * dt);
+  if (d.hover > .2 && !backMode) d.speed *= Math.exp(-d.hover * 1.6 * dt);
   if (d.trick) {
     /* Kunststücke: Looping (Nase hoch, einmal ganz herum) oder Fassrolle */
     const k = d.trick, dur = k.type === 'loop' ? 2.4 : 1.1; k.t += dt;
@@ -770,6 +776,17 @@ const updateFly = (dt, L) => {
     d.fwd.set(-Math.sin(d.yaw) * Math.cos(d.pitch), Math.sin(d.pitch), -Math.cos(d.yaw) * Math.cos(d.pitch));
     d.vel.copy(d.fwd).multiplyScalar(d.speed); d.pos.addScaledVector(d.vel, dt);
     if (u >= 1) { d.pitch = k.type === 'loop' ? k.p0 : d.pitch; d.roll = 0; d.trick = null; addXP('d', 3); }
+  } else if (backMode) {
+    const tsp = back < .35 ? D.speed * (1 - back / .35) * .8 : -(back - .35) / .65 * (8 + 6 * D.size);
+    const sink = back > .7 ? (back - .7) / .3 * 12 : 0;
+    d.yaw += turn * 1.2 * dt;
+    d.roll += (turn * .4 - d.roll) * Math.min(1, dt * 4);
+    d.pitch += (0 - d.pitch) * Math.min(1, dt * 3);
+    d.speed += (tsp - d.speed) * Math.min(1, dt * 2.2);
+    d.hover += (Math.min(1, back * 1.6) - d.hover) * Math.min(1, dt * 3);
+    d.fwd.set(-Math.sin(d.yaw) * Math.cos(d.pitch), Math.sin(d.pitch), -Math.cos(d.yaw) * Math.cos(d.pitch));
+    d.vel.copy(d.fwd).multiplyScalar(d.speed); d.vel.y -= sink;
+    d.pos.addScaledVector(d.vel, dt);
   } else steerFlight(dt, turn, pin, boost, slow);
   if (d.hover > .05) d.pos.y += Math.sin(T * 2.6) * .9 * d.hover * dt;
   addXP('d', dt * .4);
@@ -1085,7 +1102,7 @@ const updateCamera = dt => {
     d.body.localToWorld(d.eye ? camT.copy(d.eye) : camT.set(0, 2.25, .95));
     camera.position.copy(camT);
     if (!look.drag && Math.abs(stick.x) + Math.abs(stick.y) >= 0) { look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.2)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.2)); }
-    qe.set(d.pitch * .85 - (camera.aspect < 1 ? .38 : .26) + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
+    qe.set(d.pitch * .35 - (camera.aspect < 1 ? .38 : .26) + look.fpPitch, d.yaw + look.fpYaw, d.roll * .8);
     qa.setFromEuler(qe);
     camera.quaternion.slerp(qa, 1 - Math.exp(-dt * 9));
     camera.updateMatrixWorld();
@@ -1098,7 +1115,7 @@ const updateCamera = dt => {
     camT.set(d.pos.x + Math.sin(yaw) * Math.cos(pit) * back, d.pos.y + up + Math.sin(pit) * back, d.pos.z + Math.cos(yaw) * Math.cos(pit) * back);
     camera.position.lerp(camT, 1 - Math.exp(-dt * 6));
     const cg = G(camera.position.x, camera.position.z) + 2; if (camera.position.y < cg) camera.position.y = cg;
-    lookT.copy(d.pos).addScaledVector(d.fwd, 28); lookT.y += up * .85;
+    lookT.copy(d.pos).addScaledVector(d.fwd, 28); lookT.y += up * .85 - d.fwd.y * 28 * .65;
     camera.lookAt(lookT);
     look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.5)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.5));
   }
