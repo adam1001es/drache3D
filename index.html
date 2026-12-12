@@ -142,6 +142,14 @@ p{margin:0 0 14px;max-width:60ch}
   #hint{font-size:14px;bottom:calc(14px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---- Minimal-HUD: nur drei dünne Balken (Leben, Ausdauer, Feuer), Alarm nur wenn nötig; Rest im Pausenmenü ---- */
+#tl{width:min(130px,32vw)!important;gap:0}
+#lp,#rp{background:none!important;padding:0!important;border-radius:0}
+#lp .lbl,#rl,#gold,#lp .bar.xp,#rp>*:not(.al){display:none!important}
+#rp .bar.al{display:block;margin-top:6px}#rp .bar.al i{background:#ff3d2e}#rp.off{display:none}
+#lp .bar,#rp .bar{height:5px!important;margin-bottom:4px!important;background:rgba(0,0,0,.35);box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+#log{display:none!important}
+#pinfo{font-size:15px;line-height:1.6;margin:0 auto 18px;opacity:.9}
 </style>
 </head>
 <body>
@@ -206,7 +214,7 @@ p{margin:0 0 14px;max-width:60ch}
 <div id="dlg" hidden><h3 id="dlgT"></h3><p id="dlgX"></p><div id="dlgB"></div></div>
 <div id="bigmap" hidden><canvas id="bigc" width="900" height="900"></canvas><div id="tlist"></div><button id="mapX" class="ghost">Schließen</button></div>
 <div id="msg" class="screen" hidden><div class="card"><h2 id="msgT"></h2><p id="msgX"></p><button id="msgB">Weiter</button></div></div>
-<div id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><p>Dein Drache kreist und wartet.</p><div class="row" style="justify-content:center"><button id="resume">Weiter</button><button class="gfx ghost">Grafik</button><button id="toMenu" class="ghost">Hauptmenü</button></div></div></div>
+<div id="pause" class="screen" hidden><div class="card"><h2>Pause</h2><div id="pinfo"></div><div class="row" style="justify-content:center"><button id="resume">Weiter</button><button class="gfx ghost">Grafik</button><button id="toMenu" class="ghost">Hauptmenü</button></div></div></div>
 <script src="lib/three.min.js"></script>
 <script src="lib/Water.js"></script>
 <script src="lib/Sky.js"></script>

@@ -561,6 +561,7 @@ if (hasSave()) ui.bCont.hidden = false;
 const togglePause = () => {
   if (mode === 'menu') return;
   paused = !paused; show(ui.pause, paused);
+  if (paused) $('pinfo').innerHTML = [ui.dl.textContent, ui.rl.textContent, ui.gold.textContent, ui.city.textContent + ' · ' + ui.clock.textContent, ui.found.textContent].map(t => `<div>${t}</div>`).join('');
   if (paused) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); save(); }
 };
 $('resume').onclick = togglePause;
@@ -1091,7 +1092,7 @@ const updateHUD = (dt, firing) => {
   ui.gold.textContent = `${S.gold} Gold${S.helper ? ` · Informant ${Math.round(S.helper.loyal)} %` : ''}`;
   ui.city.textContent = `Istanbul · ${ERAS[S.era]}`;
   bar(ui.erab, S.era >= 3 ? 1 : S.eraP); ui.eran.textContent = S.era >= 3 ? 'Höchste Stufe erreicht' : `Nächstes Zeitalter: ${ERAS[S.era + 1]}`;
-  bar(ui.alarmb, S.alarm / 100);
+  bar(ui.alarmb, S.alarm / 100); $('rp').classList.toggle('off', S.alarm < 1);
   const dead = targets.filter(t => t.dead).length, known = targets.filter(t => t.revealed || t.dead).length;
   ui.found.textContent = `Stützpunkte: ${known} von ${targets.length} bekannt · ${dead} zerstört`;
   const sv = mode === 'foot' && (S.susp > 1 || S.hunted);
