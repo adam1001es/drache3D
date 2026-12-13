@@ -150,10 +150,10 @@ const informant = makeVendor(...LM.tavern, 0x3a3030, 'tavern');
 /* ---------- Geschütze je Zeitalter ---------- */
 const ERAS = ['Antike', 'Mittelalter', 'Dampfzeitalter', 'Moderne'];
 const ERA_GUN = [
-  { name: 'Speerschleudern', spd: 55, dmg: 5, cd: 3.2, range: 200, grav: 6, kind: 'bolt' },
-  { name: 'Ballisten', spd: 78, dmg: 8, cd: 2.8, range: 240, grav: 4, kind: 'bolt' },
-  { name: 'Kanonen', spd: 100, dmg: 13, cd: 2.6, range: 290, grav: 9, kind: 'ball' },
-  { name: 'Flak', spd: 140, dmg: 11, cd: 1.6, range: 340, grav: 0, kind: 'flak' }
+  { name: 'Speerschleudern', spd: 60, dmg: 7, cd: 2.4, range: 220, grav: 6, kind: 'bolt' },
+  { name: 'Ballisten', spd: 85, dmg: 11, cd: 2.1, range: 260, grav: 4, kind: 'bolt' },
+  { name: 'Kanonen', spd: 110, dmg: 18, cd: 2, range: 310, grav: 9, kind: 'ball' },
+  { name: 'Flak', spd: 150, dmg: 15, cd: 1.25, range: 360, grav: 0, kind: 'flak' }
 ];
 const gunMesh = era => {
   const g = new R.Group(), aim = new R.Group(); aim.position.y = 1.4; g.add(aim); g.userData.aim = aim;
@@ -185,7 +185,7 @@ const KIND = {
   fort: { hp: 360, r: 38, h: 34, guns: [[-24, 30, 0], [20, 32, -14], [14, 28, 22], [0, 18, 0]] },
   keep: { hp: 420, r: 30, h: 46, guns: [[0, 40, 0], [-20, 10, -20], [20, 10, 20], [20, 10, -20]] }
 };
-const TDEF = CITY.targets.map(t => { const k = KIND[t.kind]; return Object.assign({}, k, t, { hp: Math.round(k.hp * CITY.hpMul) }); });
+const TDEF = CITY.targets.map(t => { const k = KIND[t.kind]; return Object.assign({}, k, t, { hp: Math.round(k.hp * CITY.hpMul * 3) }); });
 const targets = [];
 const buildTarget = d => {
   const [x, z] = LM[d.id], b = G(x, z), g = new R.Group(); g.position.set(x, 0, z);
@@ -265,7 +265,7 @@ const placeGuns = (t, era) => {
   const extra = era >= 2 ? [[t.d.r * .6, t.d.h * .5, -t.d.r * .6]] : [];
   for (const [ox, oy, oz] of [...t.d.guns, ...(era >= 3 ? extra : [])]) {
     const m = gunMesh(era); m.position.set(t.x + ox, t.base + oy, t.z + oz); m.traverse(c => { c.castShadow = true; }); scene.add(m);
-    t.guns.push({ m, x: t.x + ox, y: t.base + oy + 1.5, z: t.z + oz, hp: 30, cd: rnd(.5, 3), dead: false, t });
+    t.guns.push({ m, x: t.x + ox, y: t.base + oy + 1.5, z: t.z + oz, hp: 70, cd: rnd(.5, 3), dead: false, t });
   }
 };
 const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.material !== M.glow) c.material = M.burnt; else if (c.isMesh) c.visible = false; }); };

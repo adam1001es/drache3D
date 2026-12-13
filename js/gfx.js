@@ -172,8 +172,38 @@ const useRig = (key, announce) => {
   const old = rig; rig = r;
   for (const k in rigs) if (rigs[k].model) rigs[k].model.visible = rigs[k] === r;
   dragon.body.traverse(c => { if (c.isMesh && !c.isSkinnedMesh && !c.userData.model) c.visible = false; });
-  dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.eye = new R.Vector3(...r.cfg.eye); dragon.seat = new R.Vector3(...r.cfg.seat);
-  if (announce && old && typeof grownUp === 'function') grownUp();
+  dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.seat = new R.Vector3(...r.cfg.seat);
+  const eye = new R.Vector3(...r.cfg.eye);
+  if (announce && old && old.model) {
+    /* Verwandlung: das Baby wächst leuchtend an, dann wächst der Erwachsene aus seiner Größe heraus; Blick wandert mit */
+    grow = { t0: performance.now(), old, neu: r, eye0: (dragon.eye || eye).clone(), eye1: eye };
+    dragon.eye = grow.eye0.clone();
+    if (typeof grownUp === 'function') grownUp();
+  } else dragon.eye = eye;
+};
+let grow = null;
+const GOLD = new R.Color(1, .75, .3);
+const glowObj = (o, a) => { if (o) o.traverse(c => { if (!c.isMesh) return; for (const m of Array.isArray(c.material) ? c.material : [c.material]) if (m && m.emissive) { if (!m.userData.e0) m.userData.e0 = m.emissive.clone(); m.emissive.copy(m.userData.e0).lerp(GOLD, a); } }); };
+const scaleObj = (o, k) => { if (!o) return; if (!o.userData.s0) o.userData.s0 = o.scale.x; o.scale.setScalar(o.userData.s0 * k); };
+const GT1 = 1.6, GT2 = 3.6;
+const updateGrow = fpOn => {
+  if (!grow) return;
+  const t = (performance.now() - grow.t0) / 1000, { old, neu } = grow, sm = x => x * x * (3 - 2 * x);
+  const ro = rides[old === rigs.dragonAdult ? 'dragonAdult' : 'dragon'], rn = rides[neu === rigs.dragonAdult ? 'dragonAdult' : 'dragon'];
+  const ratio = old.cfg.len / neu.cfg.len, puff = 1 + .3 * Math.sin(t * 9) * .1;
+  if (t < GT1) {
+    const k = sm(t / GT1);
+    old.model.visible = !fpOn; neu.model.visible = false;
+    scaleObj(old.model, (1 + .32 * k) * puff); glowObj(old.model, k * .9); glowObj(ro && ro.g, k * .6);
+    if (fpOn && ro && ro.g && rn && rn.g && rn.g.visible) { rn.g.visible = false; ro.g.visible = true; }
+  } else if (t < GT2) {
+    const k = sm((t - GT1) / (GT2 - GT1));
+    old.model.visible = false; scaleObj(old.model, 1); glowObj(old.model, 0); glowObj(ro && ro.g, 0);
+    neu.model.visible = !fpOn; scaleObj(neu.model, ratio * 1.32 + (1 - ratio * 1.32) * k); glowObj(neu.model, (1 - k) * .9); glowObj(rn && rn.g, (1 - k) * .6);
+    dragon.eye.lerpVectors(grow.eye0, grow.eye1, k);
+  } else {
+    scaleObj(neu.model, 1); glowObj(neu.model, 0); glowObj(rn && rn.g, 0); dragon.eye.copy(grow.eye1); grow = null;
+  }
 };
 const loadRig = key => {
   if (rigs[key]) return rigs[key].p;
@@ -261,6 +291,31 @@ const loadRide = key => {
             ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }');
         };
       }
+      /* Volle Flügel: das Nahmodell hat nur Flügelansätze – Flughäute mit Fingerknochen setzen an deren Spitzen an */
+      {
+        let tip = null;
+        for (const mm of g.children) { const pa = mm.geometry.attributes.position; for (let k = 0; k < pa.count; k++) if (!tip || pa.getX(k) > tip.x) tip = new R.Vector3(pa.getX(k), pa.getY(k), pa.getZ(k)); }
+        const S = half.x * 1.7, fw = hs, pos = [], bone = [];
+        for (const sd of [1, -1]) {
+          const tx = tip.x, Q = (xo, y, f) => new R.Vector3(sd * xo, y, hs * f);
+          const A = Q(tx * .55, -.2, .5), B = Q(tx * .55 + .55 * S, .1 * S, .9 + .15 * S), C1 = Q(tx * .55 + 1.1 * S, .02 * S, .5 + .05 * S);
+          const C2 = Q(tx * .55 + .95 * S, -.1 * S, .5 - .3 * S), C3 = Q(tx * .55 + .6 * S, -.16 * S, .5 - .5 * S), D = Q(tx * .75, tip.y * .4, tip.z * hs * .6);
+          const sc = (p, q) => p.clone().add(q).multiplyScalar(.5).lerp(B, .14);
+          const M1 = sc(C1, C2), M2 = sc(C2, C3), M3 = sc(C3, D);
+          for (const [a, b, c] of [[B, C1, M1], [B, M1, C2], [B, C2, M2], [B, M2, C3], [B, C3, M3], [B, M3, D], [B, D, A]]) pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          bone.push([A, B], [B, C1], [B, C2], [B, C3]);
+        }
+        const mg = new R.BufferGeometry(); mg.setAttribute('position', new R.Float32BufferAttribute(pos, 3)); mg.computeVertexNormals();
+        { const col = []; for (let k = 0; k < pos.length / 3; k++) { const v = k % 3 === 0 ? 1.15 : k % 3 === 1 ? .8 : .7; col.push(v, v * .92, v * .85); } mg.setAttribute('color', new R.Float32BufferAttribute(col, 3)); }
+        const flapPatch = sh => { sh.uniforms.flapA = rideFlap; sh.vertexShader = 'uniform float flapA;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(abs(transformed.x) - ' + W + ', 0.0) * flapA;'); };
+        const memM = new R.MeshStandardMaterial({ color: 0x4a2a1a, roughness: 1, metalness: 0, envMapIntensity: .2, side: R.DoubleSide, emissive: 0x0a0402, vertexColors: true });
+        memM.onBeforeCompile = flapPatch;
+        const mem = new R.Mesh(mg, memM); mem.userData.model = true; mem.frustumCulled = false; g.add(mem);
+        const boneM = new R.MeshStandardMaterial({ color: 0x3a2214, roughness: .8, envMapIntensity: .2 }); boneM.onBeforeCompile = flapPatch;
+        const bg = [];
+        for (const [a, b] of bone) { const c = new R.CylinderGeometry(S * .018, S * .03, a.distanceTo(b), 6); c.translate(0, a.distanceTo(b) / 2, 0); c.applyMatrix4(new R.Matrix4().makeRotationFromQuaternion(new R.Quaternion().setFromUnitVectors(new R.Vector3(0, 1, 0), b.clone().sub(a).normalize()))); c.translate(a.x, a.y, a.z); bg.push(c); }
+        for (const c of bg) { const bm = new R.Mesh(c, boneM); bm.userData.model = true; bm.frustumCulled = false; g.add(bm); }
+      }
       dragon.body.add(g); r.g = g;
   }).catch(() => {});
 };
@@ -278,9 +333,10 @@ const rideView = on => {
     g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
   }
   if (rig && rig.model) rig.model.visible = !r;
+  updateGrow(!!r);
   if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
   /* Flügel leicht angehoben, damit sie auch im Querformat seitlich im Bild bleiben */
-  if (r) rideFlap.value = (camera.aspect < 1 ? .15 : .5) * (1 - dragon.fold) - Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .3);
+  if (r) rideFlap.value = (camera.aspect < 1 ? .1 : .2) * (1 - dragon.fold) - Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .3);
   return !!r;
 };
 const poseModel = (dt, fly, glide, firing, walk = 0, aim = 0) => {

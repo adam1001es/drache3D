@@ -281,7 +281,10 @@ const grownUp = () => {
   if (S.grown || mode === 'menu') return;
   S.grown = true;
   const p = dragon.pos;
-  burst(p.x, p.y + 6, p.z, 120, 30, true); sfx.tone(90, 50, 1.5, 'sawtooth', .25); shake = 1;
+  /* goldener Funkenwirbel statt Explosion */
+  const G0 = [1, .95, .7], G1 = [1, .55, .1];
+  for (let i = 0; i < 90; i++) { const a = i * .7, r = rnd(4, 9), up = rnd(2, 14); fire.emit(p.x + Math.cos(a) * r, p.y + up * .3, p.z + Math.sin(a) * r, -Math.sin(a) * 9, rnd(3, 9), Math.cos(a) * 9, rnd(1.4, 2.6), 1.2, 3, G0, G1, .8, { drag: .6, rise: 2 }); }
+  sfx.tone(110, 330, 2.5, 'triangle', .14); setTimeout(() => sfx.tone(70, 40, 1.4, 'sawtooth', .2), 1600); setTimeout(() => { shake = .5; }, 1600);
   toast('Dein Drache ist erwachsen geworden!', 3.5);
   log('Dein Drache ist erwachsen: größer, stärker, mit mächtigen Schwingen.');
 };
@@ -882,7 +885,7 @@ const updateFly = (dt, L) => {
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd * 1.15 + rnd(0, 25);
       const vx = fdx * s + d.vel.x + rnd(-8, 8), vy = fdy * s + d.vel.y + rnd(-8, 8), vz = fdz * s + d.vel.z + rnd(-8, 8), o = rnd(0, .04);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fpv ? 1.25 : 1), (fpv ? 2.2 : 1.4) * D.size, rnd(13, 20) * D.size * (fpv ? 1.3 : 1), fpv ? F0b : F0, F1, 1, { drag: 1.4, rise: 8, dmg: 1 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fpv ? 1.25 : 1), (fpv ? 2.2 : 1.4) * D.size, rnd(13, 20) * D.size * (fpv ? 1.3 : 1), fpv ? F0b : F0, F1, 1, { drag: 1.4, rise: 8, dmg: i < 11 ? 1 : 0 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
