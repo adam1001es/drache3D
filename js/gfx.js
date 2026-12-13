@@ -153,9 +153,19 @@ const fitModel = (o, m) => {
   o.traverse(c2 => {
     if (!c2.isMesh) return;
     c2.castShadow = c2.receiveShadow = true; c2.frustumCulled = false;
-    if (c2.material) { c2.material.envMapIntensity = .6; if (c2.material.map) c2.material.map.anisotropy = 4; }
+    if (c2.material) {
+      c2.material.envMapIntensity = .6; if (c2.material.map) c2.material.map.anisotropy = 4;
+      /* Sattel-Ansicht: vom ganzen Drachen bleiben nur die Flügel sichtbar (alles nahe der Körpermitte wird ausgeblendet) */
+      c2.material.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, wingU);
+        sh.vertexShader = 'varying vec3 vWingP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWingP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = 'uniform float wingOnly;\nuniform vec3 wingC;\nuniform vec3 wingR;\nuniform float wingW;\nvarying vec3 vWingP;\n' +
+          sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5 && abs(dot(vWingP - wingC, wingR)) < wingW) discard;');
+      };
+    }
   });
 };
+const wingU = { wingOnly: { value: 0 }, wingC: { value: new R.Vector3() }, wingR: { value: new R.Vector3(1, 0, 0) }, wingW: { value: 3 } };
 /* Knochen-Posen: Drehungen um Achsen im Modellraum */
 const rigs = {};
 let rig = null, rigWant = 'dragon';
@@ -193,13 +203,13 @@ const updateGrow = fpOn => {
   const ratio = old.cfg.len / neu.cfg.len, puff = 1 + .3 * Math.sin(t * 9) * .1;
   if (t < GT1) {
     const k = sm(t / GT1);
-    old.model.visible = !fpOn; neu.model.visible = false;
+    old.model.visible = true; neu.model.visible = false;
     scaleObj(old.model, (1 + .32 * k) * puff); glowObj(old.model, k * .9); glowObj(ro && ro.g, k * .6);
     if (fpOn && ro && ro.g && rn && rn.g && rn.g.visible) { rn.g.visible = false; ro.g.visible = true; }
   } else if (t < GT2) {
     const k = sm((t - GT1) / (GT2 - GT1));
     old.model.visible = false; scaleObj(old.model, 1); glowObj(old.model, 0); glowObj(ro && ro.g, 0);
-    neu.model.visible = !fpOn; scaleObj(neu.model, ratio * 1.32 + (1 - ratio * 1.32) * k); glowObj(neu.model, (1 - k) * .9); glowObj(rn && rn.g, (1 - k) * .6);
+    neu.model.visible = true; scaleObj(neu.model, ratio * 1.32 + (1 - ratio * 1.32) * k); glowObj(neu.model, (1 - k) * .9); glowObj(rn && rn.g, (1 - k) * .6);
     dragon.eye.lerpVectors(grow.eye0, grow.eye1, k);
   } else {
     scaleObj(neu.model, 1); glowObj(neu.model, 0); glowObj(rn && rn.g, 0); dragon.eye.copy(grow.eye1); grow = null;
@@ -310,11 +320,11 @@ const loadRide = key => {
         const flapPatch = sh => { sh.uniforms.flapA = rideFlap; sh.vertexShader = 'uniform float flapA;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.y += max(abs(transformed.x) - ' + W + ', 0.0) * flapA;'); };
         const memM = new R.MeshStandardMaterial({ color: 0x4a2a1a, roughness: 1, metalness: 0, envMapIntensity: .2, side: R.DoubleSide, emissive: 0x0a0402, vertexColors: true });
         memM.onBeforeCompile = flapPatch;
-        const mem = new R.Mesh(mg, memM); mem.userData.model = true; mem.frustumCulled = false; g.add(mem);
+        const mem = new R.Mesh(mg, memM); mem.visible = false; mem.userData.model = true; mem.frustumCulled = false; g.add(mem);
         const boneM = new R.MeshStandardMaterial({ color: 0x3a2214, roughness: .8, envMapIntensity: .2 }); boneM.onBeforeCompile = flapPatch;
         const bg = [];
         for (const [a, b] of bone) { const c = new R.CylinderGeometry(S * .018, S * .03, a.distanceTo(b), 6); c.translate(0, a.distanceTo(b) / 2, 0); c.applyMatrix4(new R.Matrix4().makeRotationFromQuaternion(new R.Quaternion().setFromUnitVectors(new R.Vector3(0, 1, 0), b.clone().sub(a).normalize()))); c.translate(a.x, a.y, a.z); bg.push(c); }
-        for (const c of bg) { const bm = new R.Mesh(c, boneM); bm.userData.model = true; bm.frustumCulled = false; g.add(bm); }
+        for (const c of bg) { const bm = new R.Mesh(c, boneM); bm.visible = false; bm.userData.model = true; bm.frustumCulled = false; g.add(bm); }
       }
       dragon.body.add(g); r.g = g;
   }).catch(() => {});
@@ -332,7 +342,14 @@ const rideView = on => {
     const k = por ? 1 : .78;
     g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
   }
-  if (rig && rig.model) rig.model.visible = !r;
+  if (rig && rig.model) rig.model.visible = true;
+  /* echte Flügel des ganzen Modells zur Sattel-Ansicht dazu */
+  wingU.wingOnly.value = r ? 1 : 0;
+  if (r) {
+    dragon.body.updateMatrixWorld(); dragon.body.getWorldPosition(wingU.wingC.value);
+    wingU.wingR.value.set(1, 0, 0).transformDirection(dragon.body.matrixWorld);
+    wingU.wingW.value = (rig ? rig.cfg.len : 15) * .2 * (dragon.size || 1);
+  }
   updateGrow(!!r);
   if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
   /* Flügel leicht angehoben, damit sie auch im Querformat seitlich im Bild bleiben */
