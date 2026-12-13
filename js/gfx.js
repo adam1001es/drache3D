@@ -160,10 +160,20 @@ const fitModel = (o, m) => {
         Object.assign(sh.uniforms, wingU);
         sh.vertexShader = 'varying vec3 vWingP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWingP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = 'uniform float wingOnly;\nuniform vec3 wingC;\nuniform vec3 wingR;\nuniform float wingW;\nvarying vec3 vWingP;\n' +
-          sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5 && abs(dot(vWingP - wingC, wingR)) < wingW) discard;');
+          sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5) { float e = (abs(dot(vWingP - wingC, wingR)) - wingW) / (wingW * .03); float n = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453); if (e < n) discard; }');
+        stylize(sh, 2.0);
+        c2.material.roughness = Math.max(c2.material.roughness, .85); c2.material.envMapIntensity = .35;
       };
     }
   });
+};
+/* Drache an die gemalte Low-Poly-Welt anpassen: feine Fotodetails weicher, Farben kräftiger, sanfte Lichtstufen, warmer Randschein */
+const stylize = (sh, bias) => {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n  { vec3 ts = mapTexelToLinear(texture2D(map, vUv)).rgb, tb = mapTexelToLinear(texture2D(map, vUv, ' + bias.toFixed(1) + ')).rgb; diffuseColor.rgb *= clamp(mix(vec3(1.0), tb / max(ts, vec3(.02)), .75), 0.0, 3.0); }\n#endif\n' +
+      '  { float g = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = max(mix(vec3(g), diffuseColor.rgb, 1.35) * vec3(1.06, 1.0, .9), 0.0); }')
+    .replace('#include <tonemapping_fragment>', '  { float l = dot(gl_FragColor.rgb, vec3(.3, .59, .11)); float q = l * 3.0; float lq = (floor(q) + smoothstep(.3, .7, fract(q))) / 3.0; gl_FragColor.rgb *= mix(1.0, lq / max(l, .001), .45);\n' +
+      '    float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 3.0); gl_FragColor.rgb += vec3(1.0, .72, .42) * rim * .22; }\n#include <tonemapping_fragment>');
 };
 const wingU = { wingOnly: { value: 0 }, wingC: { value: new R.Vector3() }, wingR: { value: new R.Vector3(1, 0, 0) }, wingW: { value: 3 } };
 /* Knochen-Posen: Drehungen um Achsen im Modellraum */
@@ -289,7 +299,6 @@ const loadRide = key => {
       g.position.set(...m.pos); g.rotation.x = m.tilt; g.visible = false;
       for (const mm of g.children) {
         const mat = mm.material;
-        mat.envMapIntensity = .6;
         if (mat.map) mat.map.anisotropy = 4;
         // Flügelansätze schlagen mit; Hals und Kopf biegen sich nach vorn unten (je weiter vorn, desto stärker)
         mat.onBeforeCompile = sh => {
@@ -299,7 +308,9 @@ const loadRide = key => {
             '\n  { float f = transformed.z * ' + hs.toFixed(1) + ' - ' + F0 + '; if (f > 0.0) { float a = bendA * f / ' + LEN + '; float dy = transformed.y - ' + Y0 + ';' +
             ' float nf = f * cos(a) + dy * sin(a); float ny = -f * sin(a) + dy * cos(a);' +
             ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }');
+          stylize(sh, 1.5);
         };
+        mat.roughness = Math.max(mat.roughness, .85); mat.envMapIntensity = .35;
       }
       /* Volle Flügel: das Nahmodell hat nur Flügelansätze – Flughäute mit Fingerknochen setzen an deren Spitzen an */
       {
@@ -348,7 +359,7 @@ const rideView = on => {
   if (r) {
     dragon.body.updateMatrixWorld(); dragon.body.getWorldPosition(wingU.wingC.value);
     wingU.wingR.value.set(1, 0, 0).transformDirection(dragon.body.matrixWorld);
-    wingU.wingW.value = (rig ? rig.cfg.len : 15) * .2 * (dragon.size || 1);
+    wingU.wingW.value = (rig ? rig.cfg.len : 15) * .19 * (dragon.size || 1);
   }
   updateGrow(!!r);
   if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
@@ -364,7 +375,8 @@ const poseModel = (dt, fly, glide, firing, walk = 0, aim = 0) => {
   if (rig.walk && walk > .05 && fly < .5) { rig.walk.setEffectiveWeight(Math.min(1, walk)); rig.mixer.update(dt * clamp(walk, .6, 1.6)); }
   rig.model.updateMatrixWorld(true);
   rig.model.getWorldQuaternion(qM);
-  const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly;
+  // Sattel-Ansicht: ruhigerer Flügelschlag, damit die Flügel im Bild bleiben
+  const flap = Math.sin(d.flap) * (glide ? .08 : .55) * fly * (wingU.wingOnly.value ? .4 : 1) + (wingU.wingOnly.value ? -.12 * fly : 0);
   for (const [b, ax, kf, kp] of m.wings) turn(b, ax, kf * fly + kp * flap);
   const breathe = Math.sin(T * 1.3) * .04;
   const ds = m.aimSign || 1;

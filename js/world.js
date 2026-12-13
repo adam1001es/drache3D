@@ -58,12 +58,21 @@ const TEX = {};
     x.fillStyle = '#f3ede2'; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, .07, true); speckle(x, w, h, 500, .08);
     x.fillStyle = '#b9a88e'; x.fillRect(0, h - 26, w, 26);
     x.fillStyle = '#8a6a4a'; x.fillRect(0, h * .48, w, 6); x.fillRect(0, 10, w, 5);
+    /* Abnutzung: Schmutz zum Sockel hin, Eckquader aus Stein */
+    { const g = x.createLinearGradient(0, h * .55, 0, h); g.addColorStop(0, 'rgba(70,50,30,0)'); g.addColorStop(1, 'rgba(70,50,30,.28)'); x.fillStyle = g; x.fillRect(0, h * .55, w, h * .45); }
+    for (let y = 16, k = 0; y < h - 26; y += 20, k++) for (const left of [1, 0]) {
+      const qw = k % 2 ? 14 : 22, qx = left ? 0 : w - qw;
+      x.fillStyle = `hsl(36,${16 + Math.random() * 8}%,${72 + Math.random() * 8}%)`; x.fillRect(qx, y, qw, 18);
+      x.strokeStyle = 'rgba(80,60,40,.45)'; x.lineWidth = 1.5; x.strokeRect(qx + .5, y + .5, qw - 1, 17);
+    }
     for (const row of [.14, .56]) for (const col of [.17, .5, .83]) {
       if (row > .5 && col === .5) continue;
       const cx = col * w, cy = row * h, ww = 34, hh = 52; wins.push([cx, cy, ww, hh]);
       x.fillStyle = '#6b4a2e'; x.fillRect(cx - ww / 2 - 5, cy - 4, ww + 10, hh + 10);
       x.fillStyle = '#2a2622'; x.beginPath(); x.moveTo(cx - ww / 2, cy + hh); x.lineTo(cx - ww / 2, cy + 12); x.quadraticCurveTo(cx, cy - 8, cx + ww / 2, cy + 12); x.lineTo(cx + ww / 2, cy + hh); x.fill();
       x.strokeStyle = '#5a3c22'; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, cy + 2); x.lineTo(cx, cy + hh); x.moveTo(cx - ww / 2, cy + hh * .55); x.lineTo(cx + ww / 2, cy + hh * .55); x.stroke();
+      x.fillStyle = '#d9cdb5'; x.fillRect(cx - ww / 2 - 7, cy + hh + 4, ww + 14, 5);
+      { const g = x.createLinearGradient(0, cy + hh + 9, 0, cy + hh + 40); g.addColorStop(0, 'rgba(60,45,30,.22)'); g.addColorStop(1, 'rgba(60,45,30,0)'); x.fillStyle = g; x.fillRect(cx - ww / 2, cy + hh + 9, ww, 31); }
     }
     x.fillStyle = '#5a3a22'; x.fillRect(w * .5 - 16, h - 70, 32, 64); x.fillStyle = '#3a2614'; x.fillRect(w * .5 - 12, h - 64, 24, 58);
   });
@@ -73,6 +82,7 @@ const TEX = {};
   });
   TEX.roof = canvasTex(128, 128, (x, w, h) => {
     x.fillStyle = '#e8e0da'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '70,80,40' : '60,40,30'},${.08 + Math.random() * .12})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 4 + Math.random() * 10, 3 + Math.random() * 6, 0, 0, 7); x.fill(); }
     for (let r = 0; r < 12; r++) { const y = r * h / 12; x.fillStyle = 'rgba(40,10,0,.35)'; x.fillRect(0, y, w, 2); for (let i = 0; i < 10; i++) { const xx = i * w / 10 + (r % 2) * 6; x.fillStyle = `rgba(255,255,255,${Math.random() * .25})`; x.beginPath(); x.ellipse(xx + 6, y + 6, 5, 5, 0, 0, Math.PI); x.fill(); x.fillStyle = 'rgba(50,15,0,.25)'; x.fillRect(xx, y, 1.5, h / 12); } }
   });
   TEX.roof.wrapS = TEX.roof.wrapT = R.RepeatWrapping; TEX.roof.repeat.set(3, 2);
