@@ -895,9 +895,9 @@ const updateFly = (dt, L) => {
     // Sattel-Ansicht: Strahl kommt vor dem Kopf aus dem Bild und fliegt Richtung Bildmitte, leicht nach unten
     if (fpv) { camera.localToWorld(mouth.set(0, Math.tan(camera.fov * Math.PI / 360) * 16 * .1, -16)); camera.getWorldDirection(fdir); fdx = fdir.x; fdy = fdir.y - .02 - d.aim * .4; fdz = fdir.z; const l = Math.hypot(fdx, fdy, fdz); fdx /= l; fdy /= l; fdz /= l; }
     for (let i = 0; i < n; i++) {
-      const s = D.fireSpd * 1.15 + rnd(0, 25);
+      const s = D.fireSpd * 1.5 + rnd(0, 25);
       const vx = fdx * s + d.vel.x + rnd(-8, 8), vy = fdy * s + d.vel.y + rnd(-8, 8), vz = fdz * s + d.vel.z + rnd(-8, 8), o = rnd(0, .04);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fpv ? 1.25 : 1), (fpv ? 2.2 : 1.4) * D.size, rnd(13, 20) * D.size * (fpv ? 1.3 : 1), fpv ? F0b : F0, F1, 1, { drag: 1.4, rise: 8, dmg: i < 11 ? 1 : 0 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fpv ? 1.1 : .75), (fpv ? 2.2 : 1.4) * D.size, rnd(13, 20) * D.size * (fpv ? 1.3 : 1), fpv ? F0b : F0, F1, 1, { drag: .45, rise: 6, dmg: i < 11 ? 1 : 0 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
@@ -1223,6 +1223,10 @@ const updateCamera = dt => {
     camT.set(d.pos.x + Math.sin(yaw) * Math.cos(pit) * back, d.pos.y + up + Math.sin(pit) * back, d.pos.z + Math.cos(yaw) * Math.cos(pit) * back);
     camera.position.lerp(camT, 1 - Math.exp(-dt * 6));
     const cg = G(camera.position.x, camera.position.z) + 2; if (camera.position.y < cg) camera.position.y = cg;
+    /* nicht in Türme und Häuser hineinfahren: vom Drachen zur Kamera prüfen und vor dem ersten Hindernis stoppen */
+    { const cp = camera.position, dx = cp.x - d.pos.x, dy = cp.y - (d.pos.y + up), dz = cp.z - d.pos.z;
+      for (let k = 1; k <= 10; k++) { const f = k / 10, x = d.pos.x + dx * f, z = d.pos.z + dz * f, y = d.pos.y + up + dy * f;
+        if (y < surfaceH(x, z) + 1.5) { const ff = Math.max(.15, f - .12); cp.set(d.pos.x + dx * ff, d.pos.y + up + dy * ff, d.pos.z + dz * ff); break; } } }
     lookT.copy(d.pos).addScaledVector(d.fwd, 28); lookT.y += up * .85 - d.fwd.y * 28 * .65;
     camera.lookAt(lookT);
     look.fpYaw *= Math.exp(-dt * (look.drag ? 0 : 1.5)); look.fpPitch *= Math.exp(-dt * (look.drag ? 0 : 1.5));
