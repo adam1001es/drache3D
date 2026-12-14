@@ -27,7 +27,7 @@ const hornZ = x => -20 - (380 - x) * .13 + 25 * Math.sin(x * .006);
 const hornW = x => 38 + 42 * clamp((x + 900) / 1250, 0, 1);
 const waterDist = (x, z) => CITY.waterDist(x, z);
 const BUMPS = CITY.bumps;
-const H = (x, z) => {
+const H0 = (x, z) => {
   const dw = waterDist(x, z);
   if (dw > 0) return -5 - Math.min(dw * .06, 15);
   const shore = sstep(clamp(-dw / 80, 0, 1));
@@ -36,6 +36,12 @@ const H = (x, z) => {
   const e = Math.max(Math.abs(x), Math.abs(z)) - 1400;
   if (e > 0) h -= e * .14;
   return h;
+};
+/* Am Drachenhort ist der Boden eben, damit Plattform und Füße sauber aufliegen */
+const LAIR_XZ = CITY.LM.lair, LAIR_H = H0(LAIR_XZ[0], LAIR_XZ[1]);
+const H = (x, z) => {
+  const h = H0(x, z), d = Math.hypot(x - LAIR_XZ[0], z - LAIR_XZ[1]);
+  return d > 85 ? h : h + (LAIR_H - h) * sstep(clamp((85 - d) / 40, 0, 1));
 };
 const G = (x, z) => Math.max(H(x, z), 0);
 const cityD = (x, z) => {
