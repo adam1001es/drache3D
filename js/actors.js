@@ -249,6 +249,52 @@ const buildTarget = d => {
   return t;
 };
 TDEF.forEach(buildTarget);
+/* ---------- Schutzbann: jeder Stützpunkt wird von einer Anlage am Boden geschützt ----------
+   Netz (fängt den Drachen), Harpunen-Ballista (schwere Treffer), Alarmglocke (Stadt rüstet schneller auf).
+   Solange sie steht, prallt Drachenfeuer am Stützpunkt fast wirkungslos ab. Zu Fuß sabotieren! */
+const WNAME = { netz: 'Drachennetz', harpune: 'Harpunen-Ballista', glocke: 'Alarmglocke' };
+const wards = [];
+{
+  const VIO = mat(0x4a2f66, { emissive: 0x1a0828 }), ROPE = new R.MeshStandardMaterial({ color: 0x3a2a1a, wireframe: true });
+  targets.forEach((t, i) => {
+    let wx = 0, wz = 0, ok = false;
+    for (let k = 0; k < 36 && !ok; k++) {
+      const a = k * 2.4 + i, rr = t.d.r + 12 + (k % 4) * 7; wx = t.x + Math.cos(a) * rr; wz = t.z + Math.sin(a) * rr;
+      ok = waterDist(wx, wz) < -6 && !boxAt(wx, wz) && !boxAt(wx + 3, wz) && !boxAt(wx - 3, wz) && Math.abs(G(wx + 3, wz) - G(wx - 3, wz)) < 3;
+    }
+    if (!ok) return;
+    const kind = ['netz', 'harpune', 'glocke'][i % 3], g = new R.Group(), b = G(wx, wz);
+    if (kind === 'netz') {
+      part(g, geo.cyl8, M.wood, -4.5, -1, 0, .3, 11, .3); part(g, geo.cyl8, M.wood, 4.5, -1, 0, .3, 11, .3);
+      const net = new R.Mesh(new R.PlaneGeometry(9, 7, 9, 7), ROPE); net.position.set(0, 6, 0); g.add(net);
+      part(g, geo.cyl8, M.wood, 0, 1.2, 1.6, 1.1, 1.1, 1.1).rotation.z = Math.PI / 2;
+      part(g, geo.box, VIO, 0, 10, 0, 9.4, .5, .5);
+    } else if (kind === 'harpune') {
+      part(g, geo.boxB, M.wood, 0, 0, 0, 4, 1.4, 5);
+      const arm = part(g, geo.box, M.wood, 0, 2.6, 0, 6, .4, .6); arm.rotation.x = -.5;
+      const sh = part(g, geo.cyl8, M.iron, 0, 1.8, -.5, .18, 7, .18); sh.rotation.x = -1.1;
+      part(g, geo.cone8, M.iron, 0, 5.2, -3.3, .45, 1.2, .45).rotation.x = -1.1;
+      part(g, geo.box, VIO, 0, 1.7, 2.6, 4.2, 1, .2);
+    } else {
+      for (const [px, pz] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) part(g, geo.cyl8, M.wood, px, -1, pz, .25, 8, .25);
+      part(g, geo.cone8, VIO, 0, 7, 0, 3.4, 3, 3.4);
+      part(g, geo.cone8, M.gold, 0, 4.6, 0, 1.1, 1.8, 1.1);
+    }
+    g.position.set(wx, b, wz); g.rotation.y = Math.atan2(t.x - wx, t.z - wz); L1(g); scene.add(g);
+    const w = { t, kind, name: WNAME[kind], x: wx, z: wz, g, dead: false, cd: rnd(1, 3) };
+    t.ward = w; wards.push(w);
+    /* zwei Wachen stehen an der Anlage und schauen sich um */
+    for (let k = 0; k < 2; k++) {
+      const n = makeNPC('guard'), a = k * Math.PI + rnd(-.5, .5);
+      n.post = { x: wx + Math.cos(a) * 6, z: wz + Math.sin(a) * 6, yaw: a + Math.PI / 2, ph: rnd(0, 6) };
+      n.x = n.post.x; n.z = n.post.z; n.state = 'post'; n.yaw = n.post.yaw;
+    }
+  });
+}
+const wardDownLook = w => {
+  w.g.rotation.z = .5; w.g.position.y -= 1.2;
+  w.g.traverse(c => { if (c.isMesh) c.material = M.burnt; });
+};
 /* Sperrkette (nur wo die Stadt eine hat) */
 const chain = (() => {
   if (!CITY.chain) return { position: { y: 0 } };

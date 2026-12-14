@@ -36,13 +36,13 @@ const sfx = {
 const SAVE = 'drache3d-istanbul-v1';
 const lvl = (xp, base) => { let L = 1; while (L < 10 && xp >= base * L * (L + 1) / 2) L++; return L; };
 const lvlFrac = (xp, base) => { const L = lvl(xp, base); if (L >= 10) return 1; const a = base * (L - 1) * L / 2, b = base * L * (L + 1) / 2; return (xp - a) / (b - a); };
-const dStats = L => ({ hp: 90 + L * 30, st: 75 + L * 20, fire: 60 + L * 14, speed: 34 + L * 3.5, fireSpd: 64 + L * 8, fireDmg: .6 + L * .15, size: .6 + L * .07, armor: L >= 5 ? .3 : 0 });
+const dStats = L => ({ hp: 90 + L * 30, st: 75 + L * 20, fire: 60 + L * 14, speed: 34 + L * 3.5, fireSpd: 64 + L * 8, fireDmg: (.6 + L * .15) * (1 + .25 * ((typeof S !== 'undefined' && S.upFire) || 0)), size: .6 + L * .07, armor: (L >= 5 ? .3 : 0) + .12 * ((typeof S !== 'undefined' && S.upArmor) || 0) });
 const fresh = () => ({
   gold: 40, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
   city: CITY.id, era: CITY.era, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'tp', burnt: [], freed: []
+  tg: {}, cam: 'tp', burnt: [], freed: [], wd: {}, upFire: 0, upArmor: 0
 });
 let S = fresh();
 /* Stützpunkt nach Rolle (Kommandoposten, Kaserne) – in jeder Stadt anders */
@@ -266,7 +266,7 @@ const reveal = (t, weak, how) => {
   if (t.dead) return;
   const nw = !t.revealed || (weak && !t.weak);
   t.revealed = true; if (weak) t.weak = true;
-  if (nw) { log(`${how}: ${t.name}${weak ? ` – Schwachstelle: ${t.d.weak}` : ''}`); toast(weak ? `Schwachstelle entdeckt` : `Entdeckt: ${t.name}`, 1.8); }
+  if (nw) { log(`${how}: ${t.name}${weak ? ` – Schwachstelle: ${t.d.weak}` : ''}${t.ward && !t.ward.dead ? ` · geschützt durch ${t.ward.name}` : ''}`); toast(weak ? `Schwachstelle entdeckt` : `Entdeckt: ${t.name}`, 1.8); }
 };
 const hurtDragon = dmg => {
   if (MO()) MO().flash(ui.bhp);
@@ -350,10 +350,25 @@ const interact = () => {
   if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) { shop(); return; }
   if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) { spy(); return; }
   if (atLair(p)) { rest(); return; }
+  const w = nearWard(p); if (w) { sab = { w, t: 0 }; log(`Du machst dich an der ${w.name} zu schaffen …`); }
+};
+/* Sabotage am Schutzbann */
+let sab = null;
+const nearWard = p => wards.find(w => !w.dead && !w.t.dead && Math.hypot(p.x - w.x, p.z - w.z) < 6);
+const wardDown = w => {
+  w.dead = true; S.wd = S.wd || {}; S.wd[w.t.id] = true; wardDownLook(w);
+  burst(w.x, G(w.x, w.z) + 3, w.z, 40, 14, true); sfx.boom(.7, 700, .7);
+  S.gold += 30; addXP('r', 35); S.alarm = clamp(S.alarm + 6, 0, 100);
+  if (!w.t.revealed) reveal(w.t, false, 'Bei der Sabotage erfahren');
+  toast(`${w.name} sabotiert! +30 Gold`, 2.4);
+  log(`${w.name} zerstört: ${w.t.name} ist jetzt verwundbar.${w.kind === 'glocke' ? ' Die Stadt wird nicht mehr so schnell gewarnt.' : w.kind === 'netz' ? ' Keine Netze mehr von dort.' : ' Die schwere Harpune schweigt.'}`);
+  save();
 };
 const shop = () => dialog(CITY.shop, `„Feine Ware, Fremder. Und keine Fragen.“ Du hast ${S.gold} Gold.`, [
   { label: 'Verkleidung (20 Gold)', off: S.gold < 20, keep: 1, fn: () => { S.gold -= 20; S.disguise = 240; addXP('r', 5); log('Verkleidet: Die Wachen beachten dich kaum (4 Minuten).'); } },
   { label: 'Drachenfutter (15 Gold)', off: S.gold < 15, keep: 1, fn: () => { S.gold -= 15; S.dhp = Math.min(D.hp, S.dhp + D.hp * .5); S.wounded = 0; log('Drachenfutter gekauft: Dein Drache ist wieder bei Kräften.'); } },
+  { label: `Feuerdrüse stärken (${60 + S.upFire * 40} Gold) · Stufe ${S.upFire}/3`, off: S.gold < 60 + S.upFire * 40 || S.upFire >= 3, keep: 1, fn: () => { S.gold -= 60 + S.upFire * 40; S.upFire++; D = dStats(dL()); log('Feuerdrüse gestärkt: Dein Feuer brennt heißer.'); } },
+  { label: `Panzerschuppen (${60 + S.upArmor * 40} Gold) · Stufe ${S.upArmor}/3`, off: S.gold < 60 + S.upArmor * 40 || S.upArmor >= 3, keep: 1, fn: () => { S.gold -= 60 + S.upArmor * 40; S.upArmor++; D = dStats(dL()); log('Panzerschuppen angelegt: Geschosse richten weniger Schaden an.'); } },
   { label: 'Gerüchte kaufen (25 Gold)', off: S.gold < 25 || !targets.some(t => !t.revealed && !t.dead), keep: 1, fn: () => { S.gold -= 25; const t = pick(targets.filter(t => !t.revealed && !t.dead)); reveal(t, false, 'Gerücht'); } }
 ], 'm');
 const spy = () => {
@@ -418,7 +433,9 @@ const explode = (p, r, dmg) => {
 const damageTarget = (t, dmg) => {
   if (t.dead) return;
   if (!t.revealed) reveal(t, false, 'Im Kampf entdeckt');
-  t.hp -= dmg * (t.weak ? 2 : 1); t.burn = 2.5; S.alarm = clamp(S.alarm + dmg * .08, 0, 100);
+  const warded = t.ward && !t.ward.dead;
+  if (warded && T - (t.wardMsg || -99) > 9) { t.wardMsg = T; toast(`Schutzbann! ${t.ward.name} schützt ${t.name}`, 2.2); log(`Dein Feuer prallt an ${t.name} ab. Sabotiere zuerst zu Fuß die ${t.ward.name} daneben.`); }
+  t.hp -= dmg * (t.weak ? 3 : 1) * (warded ? .1 : 1); t.burn = 2.5; S.alarm = clamp(S.alarm + dmg * .08, 0, 100);
   if (t.hp <= 0) destroyTarget(t);
 };
 const destroyTarget = t => {
@@ -446,18 +463,24 @@ const damageShip = (s, dmg) => {
 /* ---------- Geschosse der Stadt ---------- */
 const shots = [];
 const B0 = [.75, .95, 1], B1 = [.2, .4, 1], K0 = [1, .9, .5], K1 = [1, .3, 0];
-const fireGun = g => {
-  const E = ERA_GUN[S.era], tp = dragon.pos, d = Math.hypot(tp.x - g.x, tp.y - g.y, tp.z - g.z), tt = d / E.spd;
+const NET = { name: 'Netz', spd: 80, dmg: 2, cd: 3, range: 240, grav: 3, kind: 'net' };
+const HARPOON = { name: 'Harpune', spd: 125, dmg: 26, cd: 4.5, range: 290, grav: 2, kind: 'bolt' };
+const fireGun = (g, E0) => {
+  const warded = g.t && g.t.ward && !g.t.ward.dead;
+  // Netze: von Stützpunkten mit Drachennetz und bei hohem Alarm
+  if (!E0 && warded && g.t.ward.kind === 'netz' && S.alarm > 30 && Math.random() < .4) E0 = NET;
+  const E = E0 || ERA_GUN[S.era], tp = dragon.pos, d = Math.hypot(tp.x - g.x, tp.y - g.y, tp.z - g.z), tt = d / E.spd;
   const night = sunDir.y < 0 ? 1.6 : 1, cmd = tgt('command').dead ? 1.4 : 1;
-  const err = (.05 + (1 - S.alarm / 100) * .07) * night * cmd;
+  const err = (.05 + (1 - S.alarm / 100) * .07) * night * cmd * (warded ? .6 : 1);
   const aim = tp.clone().addScaledVector(dragon.vel, tt * .9);
   aim.y += E.grav * tt * tt * .5;
   const v = aim.sub(new R.Vector3(g.x, g.y, g.z)).normalize();
   v.x += rnd(-err, err); v.y += rnd(-err, err); v.z += rnd(-err, err); v.normalize().multiplyScalar(E.spd);
-  const m = new R.Mesh(E.kind === 'ball' ? geo.sph : geo.box, E.kind === 'ball' ? M.iron : E.kind === 'flak' ? M.glow : M.wood);
-  if (E.kind === 'ball') m.scale.setScalar(.6); else if (E.kind === 'flak') m.scale.set(.25, .25, 2); else m.scale.set(.15, .15, 3);
+  const net = E.kind === 'net';
+  const m = new R.Mesh(net ? netGeo : E.kind === 'ball' ? geo.sph : geo.box, net ? netMat : E.kind === 'ball' ? M.iron : E.kind === 'flak' ? M.glow : M.wood);
+  if (net) m.scale.setScalar(2.2); else if (E.kind === 'ball') m.scale.setScalar(.6); else if (E.kind === 'flak') m.scale.set(.25, .25, 2); else m.scale.set(E === HARPOON ? .35 : .15, E === HARPOON ? .35 : .15, E === HARPOON ? 6 : 3);
   m.position.set(g.x, g.y, g.z); m.layers.set(1); scene.add(m);
-  shots.push({ m, v, life: E.kind === 'flak' ? tt : 6, E });
+  shots.push({ m, v, life: E.kind === 'flak' ? tt : 6, E, mul: warded ? 1.5 : 1 });
   sfx.tone(E.kind === 'ball' ? 120 : 700, E.kind === 'ball' ? 50 : 250, .25, E.kind === 'ball' ? 'square' : 'triangle', .06);
 };
 
@@ -482,6 +505,7 @@ const drawMarkers = (cx, s, toPx, big) => {
   dot(toPx(merchant.x, merchant.z), 5 * s, '#3fae6a', '#fff');
   if (S.informantAway <= 0) dot(toPx(informant.x, informant.z), 5 * s, '#5a7fd6', '#fff');
   for (const t of targets) if (t.revealed || t.dead) dot(toPx(t.x, t.z), 8 * s, t.dead ? '#555' : '#e2412e', t.weak && !t.dead ? '#f2c14e' : '#fff');
+  for (const w of wards) if (w.t.revealed && !w.dead && !w.t.dead) dot(toPx(w.x, w.z), 4.5 * s, '#9a5ad6', '#fff');
   if (big) for (const n of npcs) if (n.kind === 'guard' && n.state === 'chase') dot(toPx(n.x, n.z), 3 * s, '#ff5040');
   const arrow = (p, yaw, col) => { cx.save(); cx.translate(p[0], p[1]); cx.rotate(-yaw); cx.fillStyle = col; cx.beginPath(); cx.moveTo(0, -9 * s); cx.lineTo(7 * s, 7 * s); cx.lineTo(0, 3 * s); cx.lineTo(-7 * s, 7 * s); cx.closePath(); cx.fill(); cx.strokeStyle = '#000'; cx.lineWidth = 1; cx.stroke(); cx.restore(); };
   if (mode !== 'fly') arrow(toPx(dragon.pos.x, dragon.pos.z), dragon.yaw, '#9bbf6a');
@@ -509,9 +533,9 @@ const toggleMap = () => {
   const known = targets.filter(t => t.revealed || t.dead);
   ui.tlist.innerHTML = `<p>Ziel: Zerstöre die ${targets.length} Stützpunkte des Drachenjäger-Ordens. ${targets.length - known.length} sind noch unbekannt.</p>` +
     targets.map(t => t.revealed || t.dead
-      ? `<div class="ti ${t.dead ? 'dead' : ''}"><b>${t.name}</b><span>${t.dead ? 'Zerstört' : `${t.d.role} · ${Math.ceil(t.hp / t.max * 100)} %`}</span>${t.weak && !t.dead ? `<em>Schwachstelle: ${t.d.weak} (doppelter Schaden)</em>` : ''}</div>`
+      ? `<div class="ti ${t.dead ? 'dead' : ''}"><b>${t.name}</b><span>${t.dead ? 'Zerstört' : `${t.d.role} · ${Math.ceil(t.hp / t.max * 100)} %`}</span>${t.weak && !t.dead ? `<em>Schwachstelle: ${t.d.weak} (dreifacher Schaden)</em>` : ''}${t.ward && !t.dead ? `<em>Schutzbann: ${t.ward.name} – ${t.ward.dead ? 'sabotiert' : 'aktiv, zu Fuß sabotieren'}</em>` : ''}</div>`
       : `<div class="ti unk"><b>Unbekannter Stützpunkt</b><span>Erkunde die Stadt, frag den Informanten oder flieg drüber.</span></div>`).join('') +
-    `<p class="legend">Grün: Händler · Blau: Informant · Braun: Drachenhort · Gold umrandet: Schwachstelle bekannt</p>`;
+    `<p class="legend">Grün: Händler · Blau: Informant · Braun: Drachenhort · Gold umrandet: Schwachstelle bekannt · Violett: Schutzbann</p>`;
 };
 
 /* ---------- Spielstart ---------- */
@@ -522,6 +546,8 @@ const applyTargets = () => {
     placeGuns(t, S.era);
   }
   if (CITY.chain && targets.filter(t => t.id.startsWith('chain')).every(t => t.dead)) chain.position.y = -6;
+  S.wd = S.wd || {};
+  for (const w of wards) if (S.wd[w.t.id] && !w.dead) { w.dead = true; wardDownLook(w); }
   for (const sh of ships) buildShip(sh, S.era);
 };
 const syncNPCs = () => {
@@ -576,6 +602,7 @@ const startGame = cont => {
   ui.log.innerHTML = '';
   if (!cont || S.arrive) {
     for (const l of CITY.intro) log(l);
+    log('Jeder Stützpunkt hat einen Schutzbann (Netz, Harpune oder Glocke). Sabotiere ihn zu Fuß, sonst prallt dein Feuer ab.');
     if (!cont) log('Dein Drache ist noch jung: kurze Flüge, schwaches Feuer. Steig auf mit E.');
     else log('Dein Drache hat die lange Reise geschafft und landet am neuen Hort.');
     toast(`${CITY.name} · ${ERAS[S.era]}`, 3); S.arrive = false; save();
@@ -672,7 +699,7 @@ const updateCity = dt => {
     }
   }
   const nearCity = Math.hypot(dragon.pos.x - CITY.center[0], dragon.pos.z - CITY.center[1]) < 900;
-  if ((mode === 'fly' || dragon.state === 'coming') && nearCity && dragon.pos.y < 260) S.alarm += dt * 1.2;
+  if ((mode === 'fly' || dragon.state === 'coming') && nearCity && dragon.pos.y < 260) S.alarm += dt * 1.2 * (wards.some(w => w.kind === 'glocke' && !w.dead && !w.t.dead) ? 2 : .7);
   else if (dragon.state === 'landed' && cityD(dragon.pos.x, dragon.pos.z) > .15) S.alarm += dt * 3;
   else S.alarm -= dt * (gal ? .9 : .45);
   S.alarm = clamp(S.alarm, 0, 100);
@@ -739,6 +766,11 @@ const updateFoot = dt => {
     obsP += dt / Math.max(1, 2.8 - (rL() - 1) * .2);
     if (obsP >= 1) { reveal(obsTarget, true, 'Ausgespäht'); addXP('r', 30); obsP = 0; }
   } else obsP = Math.max(0, obsP - dt);
+  /* Sabotage: ein paar Sekunden still an der Anlage arbeiten */
+  if (sab) {
+    if (S.hunted || Math.hypot(p.x - sab.w.x, p.z - sab.w.z) > 7 || sab.w.dead) { if (!sab.w.dead) log('Sabotage abgebrochen.'); sab = null; }
+    else { sab.t += dt / Math.max(2, 4.5 - (rL() - 1) * .25); if (sab.t >= 1) { const w = sab.w; sab = null; wardDown(w); } }
+  }
   /* Verdacht */
   const night = sunDir.y < -.05 ? .6 : 1;
   let seen = 0;
@@ -751,7 +783,7 @@ const updateFoot = dt => {
   }
   if (!S.hunted) {
     if (seen > 0) {
-      let f = 20 * seen * (run ? 1.8 : 1) * (observing ? 2.5 : 1) * (S.disguise > 0 ? .3 : 1) * (S.faceKnown ? 1.6 : 1) * (1 + S.alarm / 100) * Math.max(.4, 1 - (rL() - 1) * .07);
+      let f = 20 * seen * (run ? 1.8 : 1) * (observing ? 2.5 : 1) * (sab ? 3 : 1) * (S.disguise > 0 ? .3 : 1) * (S.faceKnown ? 1.6 : 1) * (1 + S.alarm / 100) * Math.max(.4, 1 - (rL() - 1) * .07);
       if (cityD(p.x, p.z) < .05) f *= .4;
       S.susp += f * dt;
     } else S.susp -= dt * 9;
@@ -820,6 +852,7 @@ const updateFly = (dt, L) => {
   // Ausdauer: Gleiten und Sinken erholt, Steigen und Turbo kosten (deutlich weniger als vorher)
   S.dst = clamp(S.dst - dt * (.25 + Math.max(0, d.pitch) * 1.4 + (boost ? 3 : 0) - (d.pitch < -.12 ? 1.6 : 0)), 0, D.st);
   S.dfire = clamp(S.dfire + dt * (firing ? -10 : 11), 0, D.fire);
+  if (d.net > 0) { d.net -= dt; d.speed = Math.min(d.speed, D.speed * .55); S.dst = Math.max(0, S.dst - dt * 3); }
   /* Nah am Boden oder an einem Dach: ohne Turbo und ohne Hochziehen bremst er sanft ab, je tiefer desto langsamer */
   const clear = 2.2 * D.size;
   const sH0 = surfaceH(d.pos.x, d.pos.z), hgt0 = d.pos.y - sH0, landable = sH0 > .8;
@@ -993,6 +1026,8 @@ const animateDragon = (dt, firing) => {
   dragonShadow.material.opacity = clamp(.4 - (d.pos.y - gy) / 160, 0, .4) * (sunDir.y > 0 ? 1 : .3);
 };
 
+const coneGeo = new R.CircleGeometry(1, 20, Math.PI / 2 - 1.16, 2.32).rotateX(-Math.PI / 2);
+const coneMat = new R.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: .22, depthWrite: false, side: R.DoubleSide });
 const updateNPCs = dt => {
   const p = rider.pos, foot = mode === 'foot';
   for (const n of npcs) {
@@ -1000,8 +1035,11 @@ const updateNPCs = dt => {
     if (n.state === 'chase' && foot) { tx = p.x; tz = p.z; sp = 8.6 + S.era * .3; }
     else if (n.state === 'chase') n.state = 'patrol';
     if (n.state === 'flee') { n.t -= dt; const a = Math.atan2(n.x - dragon.pos.x, n.z - dragon.pos.z); tx = n.x + Math.sin(a) * 10; tz = n.z + Math.cos(a) * 10; sp = 7; if (n.t <= 0) n.state = 'patrol'; }
+    // Posten an einer Schutzanlage: stehen und sich umschauen; nach einer Jagd zurück zum Posten
+    if (n.post && n.state === 'patrol') { tx = n.post.x; tz = n.post.z; sp = 3; if (Math.hypot(tx - n.x, tz - n.z) < 1) n.state = 'post'; }
+    if (n.state === 'post') { tx = n.x; tz = n.z; sp = 0; n.yaw = n.post.yaw + Math.sin(T * .45 + n.post.ph) * 1.3; }
     const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
-    if (n.state === 'patrol' && d < 1) {
+    if (n.state === 'patrol' && !n.post && d < 1) {
       const nb = nbrs(n.next).filter(q => q[0] !== n.node[0] || q[1] !== n.node[1]);
       n.node = n.next; n.next = nb.length ? pick(nb) : n.node; n.tx = n.next[0] * ROAD + rnd(-2, 2); n.tz = n.next[1] * ROAD + rnd(-2, 2);
       if (Math.random() < .2) n.wait = rnd(1, 4);
@@ -1018,6 +1056,16 @@ const updateNPCs = dt => {
     const near = Math.abs(n.x - camera.position.x) + Math.abs(n.z - camera.position.z) < 700;
     n.g.visible = near;
     if (near) { n.g.position.set(n.x, G(n.x, n.z) + Math.abs(Math.sin(n.walk)) * .08 * (sp > 0 ? 1 : 0), n.z); n.g.rotation.y = n.yaw; }
+    /* Sichtkegel der Wachen: zeigt, wo sie dich sehen */
+    if (n.kind === 'guard') {
+      const show = foot && n.state !== 'flee' && Math.abs(n.x - p.x) + Math.abs(n.z - p.z) < 110;
+      if (show && !n.cone) { n.cone = new R.Mesh(coneGeo, coneMat.clone()); n.cone.renderOrder = 2; scene.add(n.cone); }
+      if (n.cone) {
+        n.cone.visible = show;
+        if (show) { const rng = (26 + S.alarm * .15) * (sunDir.y < -.05 ? .6 : 1); n.cone.position.set(n.x, G(n.x, n.z) + .25, n.z); n.cone.rotation.y = n.yaw; n.cone.scale.setScalar(rng);
+          n.cone.material.color.setHex(n.state === 'chase' ? 0xff3020 : S.susp > 60 ? 0xffa020 : 0xfff0a0); }
+      }
+    }
   }
 };
 
@@ -1105,6 +1153,52 @@ const updateHouses = dt => {
     if (b.sc <= 0) { scorched.splice(i, 1); b.heat = 0; }
   }
 };
+/* ---------- Die Stadt wehrt sich: Netze, Harpunen, Ballons ---------- */
+const netGeo = new R.IcosahedronGeometry(1, 1), netMat = new R.MeshBasicMaterial({ color: 0xd8c8a0, wireframe: true });
+const netWrap = new R.Mesh(new R.IcosahedronGeometry(1, 2), new R.MeshBasicMaterial({ color: 0x3a2a18, wireframe: true, transparent: true, opacity: .8 }));
+netWrap.visible = false; netWrap.layers.set(1); scene.add(netWrap);
+const netDragon = () => {
+  const d = dragon; d.net = 4.5; d.netHits = (d.netHits || 0) + 1; d.netHitT = 14;
+  shake = Math.max(shake, .6); sfx.tone(300, 120, .5, 'sawtooth', .1);
+  if (d.netHits >= 3) { d.netHits = 0; toast('Die Netze reißen deinen Drachen zu Boden!', 3); log('Zu viele Netze: Dein Drache stürzt ab. Sabotiere die Drachennetze vorher zu Fuß.'); crash(); return; }
+  toast(`Im Netz! (${d.netHits}/3) – Raus aus der Stadt!`, 2);
+};
+const balloons = [], balloonMat = mat(0x4a2f66, { emissive: 0x14081e }), stripeMat = mat(0xc8191a);
+const spawnBalloon = () => {
+  const alive = targets.filter(t => !t.dead); if (!alive.length) return;
+  const t = pick(alive), g = new R.Group();
+  part(g, geo.sph, balloonMat, 0, 9, 0, 5, 6.5, 5); part(g, geo.sph, stripeMat, 0, 9, 0, 5.1, 1.2, 5.1);
+  part(g, geo.boxB, M.wood, 0, 0, 0, 2.2, 1.6, 2.2); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) part(g, geo.cyl8, M.dark, x, 1.6, z, .06, 3.4, .06);
+  L1(g); scene.add(g);
+  const b = { g, x: t.x + rnd(-30, 30), z: t.z + rnd(-30, 30), y: t.base + 8, top: t.base + rnd(70, 105), hp: 30 * CITY.hpMul, cd: rnd(2, 4), dead: false, fall: 0, ph: rnd(0, 6) };
+  g.position.set(b.x, b.y, b.z); balloons.push(b);
+  log('Ballons steigen über der Stadt auf: Sie schießen Netze!');
+};
+const popBalloon = b => { b.dead = true; burst(b.x, b.y + 9, b.z, 40, 18, true); sfx.boom(.6, 900, .5); S.gold += 8; addXP('d', 15); toast('Ballon abgeschossen', 1.5); };
+const updateDefense = (dt, flying) => {
+  const d = dragon, dp = d.pos;
+  if (d.netHitT > 0) { d.netHitT -= dt; if (d.netHitT <= 0) d.netHits = 0; }
+  netWrap.visible = mode === 'fly' && d.net > 0;
+  if (netWrap.visible) { netWrap.position.copy(dp); netWrap.position.y += 2 * D.size; netWrap.scale.setScalar(5 * D.size); netWrap.rotation.y += dt; }
+  // Harpunen-Ballisten am Boden
+  for (const w of wards) {
+    if (w.dead || w.t.dead || w.kind !== 'harpune' || !flying || stunT > 0) continue;
+    const gy = G(w.x, w.z) + 4, dd = Math.hypot(dp.x - w.x, dp.y - gy, dp.z - w.z);
+    if (dd < HARPOON.range) { w.cd -= dt; if (w.cd <= 0) { fireGun({ x: w.x, y: gy, z: w.z, t: w.t }, HARPOON); w.cd = HARPOON.cd * rnd(.8, 1.2); } }
+  }
+  // Ballons bei hohem Alarm
+  const want = flying && S.alarm > 50 ? 2 + (S.era >= 2 ? 1 : 0) + (S.alarm > 80 ? 1 : 0) : 0;
+  if (balloons.filter(b => !b.dead).length < want && Math.random() < dt * .25) spawnBalloon();
+  for (let i = balloons.length - 1; i >= 0; i--) {
+    const b = balloons[i];
+    if (b.dead) { b.fall += dt; b.y -= dt * (6 + b.fall * 14); b.g.rotation.z += dt; if (Math.random() < .5) fire.emit(b.x, b.y + 9, b.z, rnd(-2, 2), rnd(2, 6), rnd(-2, 2), .8, 3, 8, F0, F1, .9);
+      if (b.y < G(b.x, b.z) - 5) { scene.remove(b.g); balloons.splice(i, 1); } else b.g.position.set(b.x, b.y, b.z); continue; }
+    if (!want && S.alarm < 25) { b.top += dt * 20; if (b.y > 400) { scene.remove(b.g); balloons.splice(i, 1); continue; } }
+    b.y += (b.top - b.y) * Math.min(1, dt * .3); b.x += Math.sin(T * .1 + b.ph) * dt * 3; b.z += Math.cos(T * .13 + b.ph) * dt * 3;
+    b.g.position.set(b.x, b.y + Math.sin(T * .8 + b.ph) * .8, b.z);
+    if (flying && stunT <= 0 && Math.hypot(dp.x - b.x, dp.y - b.y, dp.z - b.z) < NET.range) { b.cd -= dt; if (b.cd <= 0) { fireGun({ x: b.x, y: b.y, z: b.z, t: null }, NET); b.cd = rnd(2.8, 4.2); } }
+  }
+};
 const updateCombat = (dt, firing) => {
   const dp = dragon.pos, flyingAtCity = mode === 'fly';
   stunT -= dt;
@@ -1120,6 +1214,7 @@ const updateCombat = (dt, firing) => {
     }
     if (!pt.dmg) continue;
     for (const s of ships) if (!s.dead && (pt.x - s.x) ** 2 + (pt.z - s.z) ** 2 < 90 && pt.y < 22) { damageShip(s, D.fireDmg); pt.dmg = 0; break; }
+    for (const bl of balloons) if (!bl.dead && (pt.x - bl.x) ** 2 + (pt.y - bl.y - 6) ** 2 + (pt.z - bl.z) ** 2 < 64) { bl.hp -= D.fireDmg; pt.dmg = 0; if (bl.hp <= 0) popBalloon(bl); break; }
     if (pt.dmg) {
       const hb = boxAt(pt.x, pt.z);
       if (hb && hb.holy) { if (pt.y < G(pt.x, pt.z) + hb.h + 6) { pt.dmg = 0; pt.l = Math.min(pt.l, .15); continue; } }   // geschützte Gebäude bleiben unversehrt
@@ -1151,6 +1246,7 @@ const updateCombat = (dt, firing) => {
       if (flyingAtCity && d < E.range && stunT <= 0) { g.cd -= dt; if (g.cd <= 0) { fireGun(g); g.cd = E.cd * rnd(.8, 1.3) * (1.2 - S.alarm / 250); } }
     }
   }
+  updateDefense(dt, flyingAtCity);
   /* Geschosse */
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i], E2 = s.E; s.life -= dt;
@@ -1162,7 +1258,8 @@ const updateCombat = (dt, firing) => {
     const hd = q.distanceTo(dp);
     if (mode === 'fly') {
       if (E2.kind === 'flak') { if (s.life <= 0 || hd < 5) { if (hd < 12) hurtDragon(E2.dmg * (1 - hd / 14)); for (let k = 0; k < 14; k++) smoke.emit(q.x, q.y, q.z, rnd(-8, 8), rnd(-8, 8), rnd(-8, 8), 1.4, 3, 9, [.15, .15, .15], [.4, .4, .4], .8, { drag: 2 }); fire.emit(q.x, q.y, q.z, 0, 0, 0, .25, 12, 4, K0, K1, 1); sfx.boom(.4, 1200, .4); kill = true; } }
-      else if (hd < 2.6 * D.size + 1.5) { hurtDragon(E2.dmg); kill = true; }
+      else if (E2.kind === 'net') { if (hd < 4 * D.size + 3) { netDragon(); kill = true; } }
+      else if (hd < 2.6 * D.size + 1.5) { hurtDragon(E2.dmg * (s.mul || 1)); kill = true; }
     }
     if (s.life <= 0) kill = true;
     if (kill) { scene.remove(s.m); shots.splice(i, 1); }
@@ -1267,9 +1364,11 @@ const updateHUD = (dt, firing) => {
     else if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) h = 'E: Mit dem Händler reden';
     else if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) h = 'E: Mit dem Fremden reden';
     else if (atLair(p)) h = 'E: Im Hort rasten';
+    else if (sab) h = `Sabotage an der ${sab.w.name} … bleib unentdeckt`;
+    else if (nearWard(p)) h = `E: ${nearWard(p).name} sabotieren`;
     else if (obsTarget) h = `Q gedrückt halten: ${obsTarget.revealed ? obsTarget.name : 'Verdächtiges Gebäude'} beobachten`;
     else if (dragon.state === 'landed' && p.distanceTo(dragon.pos) > 40) h = 'F: Drache rufen';
-    ctxLabel = /^E: Aufsteigen/.test(h) ? 'Aufsteigen' : /^E: Mit/.test(h) ? 'Reden' : /^E: Im Hort/.test(h) ? 'Rasten' : '';
+    ctxLabel = /^E: Aufsteigen/.test(h) ? 'Aufsteigen' : /^E: Mit/.test(h) ? 'Reden' : /^E: Im Hort/.test(h) ? 'Rasten' : / sabotieren$/.test(h) ? 'Sabotieren' : '';
     ctxOk = !!ctxLabel;
     if (coarse) h = /^E:/.test(h) ? '' : h.replace(/^Q gedrückt halten:/, 'Beobachten halten:').replace(/^F:/, '');
     ui.hint.textContent = h;
@@ -1278,7 +1377,7 @@ const updateHUD = (dt, firing) => {
     ctxOk = hgt < 14 * D.size + 4 && H(dragon.pos.x, dragon.pos.z) > .8;
     ui.hint.textContent = ctxOk && dragon.pos.y - surfaceH(dragon.pos.x, dragon.pos.z) < 6 * D.size + 3 ? (coarse ? 'Sanft tiefer: Landung' : 'Sanft tiefer oder E: Landen') : '';
   }
-  ui.prog.classList.toggle('on', obsP > 0 && mode === 'foot'); bar(ui.progb, obsP);
+  ui.prog.classList.toggle('on', (obsP > 0 || !!sab) && mode === 'foot'); bar(ui.progb, sab ? sab.t : obsP);
   hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
   ui.cross.style.opacity = mode === 'fly' ? 1 : 0;
   drawMini();
@@ -1301,7 +1400,7 @@ const step = dt => {
   updateCombat(dt, firing);
   for (const g of gulls) { g.a += dt * g.s * .6; g.m.position.set(g.cx + Math.cos(g.a) * g.r, g.y + Math.sin(T + g.r) * 2, g.cz + Math.sin(g.a) * g.r); g.m.rotation.set(Math.sin(T * 6 + g.r) * .3, -g.a + (g.s > 0 ? Math.PI : 0), 0); }
   fire.update(dt); smoke.update(dt);
-  water.material.uniforms.time.value += dt * .6;
+  water.material.uniforms.time.value += dt * .6; foam.uniforms.time.value += dt;
   updateCamera(dt);
   // Dauergeräusche (Wind, Meer) sind aus, bis eigene Tonaufnahmen kommen
   if (mode !== 'menu') { updateHUD(dt, firing); saveT -= dt; if (saveT <= 0) { saveT = 15; save(); } }

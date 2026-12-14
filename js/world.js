@@ -144,7 +144,7 @@ const waterNormals = (() => {
 })();
 const water = new R.Water(new R.PlaneGeometry(10000, 10000), {
   textureWidth: coarse ? 256 : 512, textureHeight: coarse ? 256 : 512, waterNormals,
-  sunDirection: new R.Vector3(0, 1, 0), sunColor: 0xffe2b5, waterColor: 0x1d5878, distortionScale: 3.4, fog: true
+  sunDirection: new R.Vector3(0, 1, 0), sunColor: 0xffe2b5, waterColor: 0x1d5878, distortionScale: 1.8, fog: true
 });
 water.rotation.x = -Math.PI / 2;
 water.material.uniforms.size.value = 1.6;
@@ -166,7 +166,7 @@ const TS = 3400, TN = coarse ? 220 : 280;
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
-  const nr = g.attributes.normal, cols = new Float32Array(p.count * 3), c = new R.Color(), t = new R.Color();
+  const nr = g.attributes.normal, cols = new Float32Array(p.count * 3), tk = new Float32Array(p.count * 2), c = new R.Color(), t = new R.Color();
   const sea = C(0x3b5a52), quay = C(0xa8977a), grass = C(0x7d8448), forest = C(0x4e6232), ground = C(0xb89c74), rock = C(0x8a7d6c);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), h = p.getY(i), v = noise(x * .05, z * .05);
@@ -178,9 +178,45 @@ const TS = 3400, TN = coarse ? 220 : 280;
       c.multiplyScalar(.92 + v * .1);
     }
     cols.set([c.r, c.g, c.b], i * 3);
+    // Pflaster in der Stadt, Felder auf ebenem Grasland außerhalb
+    const cd = h >= 3.2 ? cityD(x, z) : 0;
+    tk[i * 2] = clamp(cd * 1.8, 0, 1);
+    tk[i * 2 + 1] = h > 4 && cd < .03 && nr.getY(i) > .93 && noise(x * .008, z * .008) <= .1 ? 1 : 0;
   }
   g.setAttribute('color', new R.BufferAttribute(cols, 3));
-  const terr = new R.Mesh(g, new R.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95, map: TEX.ground, envMapIntensity: .35 })); terr.receiveShadow = terr.castShadow = true; scene.add(terr);
+  g.setAttribute('tk', new R.BufferAttribute(tk, 2));
+  const tm = new R.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95, map: TEX.ground, envMapIntensity: .35 });
+  tm.extensions = { derivatives: true };
+  tm.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute vec2 tk;\nvarying vec2 vTk;\nvarying vec3 vTP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTk = tk; vTP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec2 vTk;\nvarying vec3 vTP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec2 p = vTP.xz;
+    if (vTk.x > .02) {
+      vec2 q = p * vec2(.5, .7); q.x += floor(q.y) * .5;
+      vec2 f = fract(q); float hh = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453);
+      float e = smoothstep(.0, .14, min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)));
+      float fw = length(fwidth(q)); float det = 1. - smoothstep(.25, .7, fw);
+      vec3 avg = vec3(.2, .16, .115);
+      vec3 cob = mix(vec3(.1, .085, .065), vec3(.25, .2, .145) * (.8 + .35 * hh), e);
+      vec2 rd = mod(p + 7., 60.); float road = 1. - smoothstep(9., 12., min(min(rd.x, 60. - rd.x), min(rd.y, 60. - rd.y)) + 2.);
+      cob *= 1. + road * .12;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(avg, cob, det), clamp(vTk.x * 1.3, 0., 1.) * .9);
+    }
+    if (vTk.y > .02) {
+      vec2 sz = vec2(95., 70.), cell = floor(p / sz); float hh = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
+      if (hh < .6) {
+        float coord = hh > .3 ? p.x : p.y, fw = fwidth(coord) * 1.3;
+        float rows = .5 + .5 * sin(coord * 1.3) * (1. - smoothstep(.6, 2., fw));
+        vec3 fc = hh < .2 ? vec3(.55, .42, .14) : hh < .4 ? vec3(.24, .32, .1) : vec3(.3, .2, .1);
+        fc *= .85 + .25 * rows;
+        vec2 fe = fract(p / sz); float border = smoothstep(.0, .025, min(min(fe.x, 1. - fe.x), min(fe.y, 1. - fe.y)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, fc, vTk.y * border * .8);
+      }
+    }
+  }`);
+  };
+  const terr = new R.Mesh(g, tm); terr.receiveShadow = terr.castShadow = true; scene.add(terr);
 }
 
 /* ---------- Kollision (Gebäude) ---------- */
@@ -379,13 +415,13 @@ const cityMat = { wall: mat(0xffffff, { flatShading: false, map: TEX.wall, emiss
 const ROAD = 60;
 const onRoad = v => { const m = ((v % ROAD) + ROAD) % ROAD; return m < 7 || m > ROAD - 7; };
 const lanternPos = [];
-const houses = [];
+const houses = [], gardens = [];
 let cityWalls = null, cityRoofs = null;
 {
   const list = [];
   for (let x = -1100; x < 1200; x += 14) for (let z = -800; z < 720; z += 14) {
     const jx = x + srand() * 4 - 2, jz = z + srand() * 4 - 2, d = cityD(jx, jz);
-    if (srand() > d * .92) continue;
+    if (srand() > d * .92) { if (d > .25 && srand() < .3 && !onRoad(jx) && !onRoad(jz)) gardens.push(jx, jz); continue; }
     if (onRoad(jx) || onRoad(jz)) { if (srand() < .04) lanternPos.push(jx, G(jx, jz) + 4, jz); continue; }
     if (keepClear.some(([kx, kz, r]) => (jx - kx) ** 2 + (jz - kz) ** 2 < r * r)) continue;
     const w = 7 + srand() * 5, dd = 7 + srand() * 5, h0 = G(jx, jz);
@@ -410,6 +446,71 @@ let cityWalls = null, cityRoofs = null;
   walls.castShadow = walls.receiveShadow = roofs.castShadow = roofs.receiveShadow = true;
   scene.add(walls, roofs);
   cityWalls = walls; cityRoofs = roofs;
+}
+/* Gärten zwischen den Häusern: runde Laubbäume */
+{
+  const n = gardens.length / 2, crown = new R.InstancedMesh(new R.IcosahedronGeometry(2.6, 0).translate(0, 5.5, 0), mat(0x4f7a34), n), trunk = new R.InstancedMesh(new R.CylinderGeometry(.35, .45, 4, 5).translate(0, 2, 0), mat(0x5a3c22), n);
+  const o = new R.Object3D(); let k = 0;
+  for (let i = 0; i < n; i++) {
+    const x = gardens[i * 2], z = gardens[i * 2 + 1];
+    if (keepClear.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < r * r) || boxAt(x, z)) continue;
+    o.position.set(x, G(x, z) - .3, z); const sc = .8 + srand() * .6; o.scale.set(sc, sc * (.9 + srand() * .4), sc); o.rotation.y = srand() * 6; o.updateMatrix();
+    crown.setMatrixAt(k, o.matrix); trunk.setMatrixAt(k, o.matrix); crown.setColorAt(k, C(pick([0x4f7a34, 0x5d8a3a, 0x6b8a3a, 0x48702e]))); k++;
+  }
+  crown.count = trunk.count = k; crown.castShadow = trunk.castShadow = crown.receiveShadow = true; scene.add(crown, trunk);
+}
+/* Stadtmauer am Rand der Stadtgebiete, mit Türmen und Toren an den Straßen */
+{
+  const segs = [], towers = [];
+  const inOther = (x, z, self) => CITY.regions.some((r, i) => i !== self && x > r[0] - 25 && x < r[1] + 25 && z > r[2] - 25 && z < r[3] + 25);
+  const free = (x, z) => waterDist(x, z) < -14 && !keepClear.some(([kx, kz, r]) => (x - kx) ** 2 + (z - kz) ** 2 < (r + 12) ** 2) && Math.hypot(x - LM.lair[0], z - LM.lair[1]) > 120;
+  CITY.regions.forEach(([x0, x1, z0, z1, f], ri) => {
+    if (f < .8) return;
+    const edges = [[x0, z0, x1, z0], [x1, z0, x1, z1], [x1, z1, x0, z1], [x0, z1, x0, z0]];
+    for (const [ax, az, bx, bz] of edges) {
+      const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 16), horiz = az === bz;
+      for (let i = 0; i < n; i++) {
+        const t = (i + .5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        if (!free(x, z) || inOther(x, z, ri)) continue;
+        if (onRoad(horiz ? x : z)) continue;   // Tor, wo eine Straße durch die Mauer geht
+        segs.push([x, z, horiz]);
+        if (i % 7 === 3) towers.push([x, z]);
+      }
+    }
+  });
+  const W = new R.InstancedMesh(geo.boxB, M.stone2, segs.length), T = new R.InstancedMesh(geo.cyl, M.stone2, towers.length), TR = new R.InstancedMesh(geo.cone8 || new R.ConeGeometry(1, 1, 8).translate(0, .5, 0), mat(0x8a4a32), towers.length);
+  const o = new R.Object3D();
+  segs.forEach(([x, z, horiz], i) => { const b = G(x, z); o.position.set(x, b - 2, z); o.scale.set(horiz ? 16.5 : 4, 13, horiz ? 4 : 16.5); o.updateMatrix(); W.setMatrixAt(i, o.matrix); addBox(x, z, horiz ? 8.2 : 2, horiz ? 2 : 8.2, 11, b); });
+  towers.forEach(([x, z], i) => { const b = G(x, z); o.position.set(x, b - 2, z); o.scale.set(6, 19, 6); o.updateMatrix(); T.setMatrixAt(i, o.matrix); o.position.y = b + 17; o.scale.set(7, 7, 7); o.updateMatrix(); TR.setMatrixAt(i, o.matrix); addBox(x, z, 6, 6, 24, b); });
+  for (const m of [W, T, TR]) { m.castShadow = m.receiveShadow = true; scene.add(m); }
+}
+/* Küstenschaum: helle, langsam ziehende Brandung am Ufer */
+const foam = (() => {
+  const pos = [], uvs = [], k = [], S2 = 10;
+  for (let x = -1700; x < 1700; x += S2) for (let z = -1700; z < 1700; z += S2) {
+    const w = waterDist(x + S2 / 2, z + S2 / 2);
+    if (w < -2 || w > 16) continue;
+    const a = 1 - clamp(w / 16, 0, 1);
+    for (const [dx, dz] of [[0, 0], [S2, 0], [S2, S2], [0, 0], [S2, S2], [0, S2]]) { pos.push(x + dx, .35, z + dz); uvs.push((x + dx) / 40, (z + dz) / 40); k.push(clamp(1 - waterDist(x + dx, z + dz) / 16, 0, 1)); }
+  }
+  const g = new R.BufferGeometry(); g.setAttribute('position', new R.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new R.Float32BufferAttribute(uvs, 2)); g.setAttribute('fk', new R.Float32BufferAttribute(k, 1));
+  const m = new R.ShaderMaterial({
+    uniforms: R.UniformsUtils.merge([R.UniformsLib.fog, { time: { value: 0 } }]), transparent: true, depthWrite: false, fog: true,
+    vertexShader: 'attribute float fk;varying float vK;varying vec2 vUv;\n#include <fog_pars_vertex>\nvoid main(){vK=fk;vUv=uv;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
+    fragmentShader: 'uniform float time;varying float vK;varying vec2 vUv;\n#include <fog_pars_fragment>\nfloat h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}\nvoid main(){float band=sin(vK*14.-time*1.2)*.5+.5;float nn=n(vUv*3.+time*.05)*.6+n(vUv*7.-time*.04)*.4;float a=smoothstep(.35,1.,vK)*(.35+.65*band)*smoothstep(.35,.75,nn);gl_FragColor=vec4(vec3(.92,.95,.95),a*.55);\n#include <fog_fragment>\n}'
+  });
+  const mesh = new R.Mesh(g, m); mesh.renderOrder = 1; scene.add(mesh); return m;
+})();
+/* Felsen auf den Hügeln */
+{
+  const N = coarse ? 160 : 260, rk = new R.InstancedMesh(new R.IcosahedronGeometry(1, 0), mat(0x9a8f7c, { flatShading: true }), N);
+  const o = new R.Object3D(); let k = 0, t = 0;
+  while (k < N && t++ < 20000) {
+    const x = srand() * 3000 - 1500, z = srand() * 3000 - 1500, h = H(x, z);
+    if (h < 12 || cityD(x, z) > .05 || Math.hypot(x - LM.lair[0], z - LM.lair[1]) < 60) continue;
+    o.position.set(x, h - .6, z); o.scale.set(2 + srand() * 4, 1.2 + srand() * 2.5, 2 + srand() * 4); o.rotation.set(srand() * 3, srand() * 3, 0); o.updateMatrix(); rk.setMatrixAt(k++, o.matrix);
+  }
+  rk.count = k; rk.castShadow = rk.receiveShadow = true; scene.add(rk);
 }
 /* Bäume außerhalb der Stadt */
 {
