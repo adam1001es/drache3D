@@ -1035,10 +1035,17 @@ const updateNPCs = dt => {
     if (n.state === 'chase' && foot) { tx = p.x; tz = p.z; sp = 8.6 + S.era * .3; }
     else if (n.state === 'chase') n.state = 'patrol';
     if (n.state === 'flee') { n.t -= dt; const a = Math.atan2(n.x - dragon.pos.x, n.z - dragon.pos.z); tx = n.x + Math.sin(a) * 10; tz = n.z + Math.cos(a) * 10; sp = 7; if (n.t <= 0) n.state = 'patrol'; }
+    // Löschtrupp: hinrennen, dann stehen bleiben und schütten
+    if (n.state === 'douse') {
+      while (n.wp && n.wp.length && Math.hypot(n.wp[0][0] - n.x, n.wp[0][1] - n.z) < 1.2) n.wp.shift();
+      const q = n.wp && n.wp.length ? n.wp[0] : [n.dx, n.dz]; tx = q[0]; tz = q[1]; sp = 6.5;
+      if (Math.hypot(n.dx - n.x, n.dz - n.z) < 1.2) { n.atFire = true; sp = 0; }
+    }
     // Posten an einer Schutzanlage: stehen und sich umschauen; nach einer Jagd zurück zum Posten
     if (n.post && n.state === 'patrol') { tx = n.post.x; tz = n.post.z; sp = 3; if (Math.hypot(tx - n.x, tz - n.z) < 1) n.state = 'post'; }
     if (n.state === 'post') { tx = n.x; tz = n.z; sp = 0; n.yaw = n.post.yaw + Math.sin(T * .45 + n.post.ph) * 1.3; }
     const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
+    if (n.state === 'douse' && n.atFire) { const ny = n.yaw; n.g.position.set(n.x, G(n.x, n.z), n.z); n.g.rotation.y = ny; if (n.bucket) n.bucket.rotation.x = -.6 + Math.sin(T * 9) * .5; n.g.visible = true; continue; }
     if (n.state === 'patrol' && !n.post && d < 1) {
       const nb = nbrs(n.next).filter(q => q[0] !== n.node[0] || q[1] !== n.node[1]);
       n.node = n.next; n.next = nb.length ? pick(nb) : n.node; n.tx = n.next[0] * ROAD + rnd(-2, 2); n.tz = n.next[1] * ROAD + rnd(-2, 2);
@@ -1073,6 +1080,7 @@ const updateNPCs = dt => {
 const tmpC = new R.Color(), burning = [], hM = new R.Matrix4(), hP = new R.Vector3(), hQ = new R.Quaternion(), hS = new R.Vector3(), CHAR = new R.Color(0x2b2420);
 const heatHouse = h => {
   h.heat = Math.max(0, h.heat - (T - (h.hT || 0)) * 4) + 1; h.hT = T;
+  if (h.burn > 0) h.fire = Math.min(2.5, (h.fire || 0) + .03);   // weiter draufhalten: der Brand wird heftiger
   if (h.heat > 14) igniteHouse(h);
 };
 const SOOT = new R.Color(0x5a4a40), charred = [], scorched = [];
@@ -1087,16 +1095,46 @@ const scorchBox = (b, pt) => {
   b.heat = Math.max(0, (b.heat || 0) - (T - (b.hT || 0)) * 4) + 1; b.hT = T;
   if (b.heat > 10 && !(b.sc > 0) && scorched.length < 12) { b.sc = 9; b.px = pt.x; b.pz = pt.z; b.py = pt.y; scorched.push(b); }
 };
+/* Trümmerhaufen: Schutt-Brocken und verkohlte Balken (Pool, wird pro Haus belegt) */
+const RUB_N = coarse ? 360 : 600, BEAM_N = coarse ? 180 : 300;
+const rubMesh = new R.InstancedMesh(new R.IcosahedronGeometry(1, 0), new R.MeshStandardMaterial({ color: 0x15100d, roughness: 1, flatShading: true, envMapIntensity: .1 }), RUB_N);
+const beamMesh = new R.InstancedMesh(new R.BoxGeometry(1, 1, 1), new R.MeshStandardMaterial({ color: 0x1c1512, roughness: .95 }), BEAM_N);
+for (const m of [rubMesh, beamMesh]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; hM.makeScale(0, 0, 0); for (let i = 0; i < m.count; i++) { m.setMatrixAt(i, hM); } scene.add(m); }
+const rubFree = [...Array(RUB_N).keys()], beamFree = [...Array(BEAM_N).keys()], rubE = new R.Euler();
+const placeRubble = h => {
+  if (h.rub || rubFree.length < 5 || beamFree.length < 3) return;
+  let sd = h.i * 9301 + 49297; const rn = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+  const y0 = h.b + h.h * .06; h.rub = { r: [], b: [] };
+  for (let k = 0; k < 5; k++) {
+    const j = rubFree.pop(); h.rub.r.push(j);
+    hP.set(h.x + (rn() - .5) * h.w * .6, y0, h.z + (rn() - .5) * h.d * .6);
+    hQ.setFromEuler(rubE.set(rn() * 3, rn() * 3, rn() * 3)); hS.set(h.w * (.28 + rn() * .2), h.h * (.12 + rn() * .1) + 1.2, h.d * (.28 + rn() * .2));
+    hM.compose(hP, hQ, hS); rubMesh.setMatrixAt(j, hM);
+  }
+  for (let k = 0; k < 3; k++) {
+    const j = beamFree.pop(); h.rub.b.push(j);
+    hP.set(h.x + (rn() - .5) * h.w * .5, y0 + h.h * .12, h.z + (rn() - .5) * h.d * .5);
+    hQ.setFromEuler(rubE.set((rn() - .5) * 1.1, rn() * 3.1, (rn() - .5) * .9)); hS.set(.55, .55, Math.max(h.w, h.d) * (.6 + rn() * .3));
+    hM.compose(hP, hQ, hS); beamMesh.setMatrixAt(j, hM);
+  }
+  rubMesh.instanceMatrix.needsUpdate = beamMesh.instanceMatrix.needsUpdate = true;
+};
+const clearRubble = h => {
+  if (!h.rub) return; hM.makeScale(0, 0, 0);
+  for (const j of h.rub.r) { rubMesh.setMatrixAt(j, hM); rubFree.push(j); }
+  for (const j of h.rub.b) { beamMesh.setMatrixAt(j, hM); beamFree.push(j); }
+  h.rub = null; rubMesh.instanceMatrix.needsUpdate = beamMesh.instanceMatrix.needsUpdate = true;
+};
 const restoreHouse = h => {
-  if (!h.orig) return;
+  if (!h.orig) return; clearRubble(h);
   cityWalls.setMatrixAt(h.i, h.orig.mw); cityRoofs.setMatrixAt(h.i, h.orig.mr); cityWalls.setColorAt(h.i, h.orig.c);
-  h.dead = false; h.burn = 0; h.heat = 0; h.box.h = h.h; h.sooty = false;
+  h.dead = false; h.burn = 0; h.heat = 0; h.fire = 0; h.ruin = 0; h.roofDown = false; h.box.h = h.h; h.sooty = false;
   cityWalls.instanceMatrix.needsUpdate = cityRoofs.instanceMatrix.needsUpdate = true; cityWalls.instanceColor.needsUpdate = true;
   const k = S.burnt.indexOf(h.i); if (k >= 0) S.burnt.splice(k, 1);
 };
 const igniteHouse = (h, quiet) => {
   if (h.burn > 0 || h.dead || burning.length >= 40) return;
-  h.burn = .001; burning.push(h);
+  h.burn = .001; h.fire = quiet ? .35 : .6; h.ruin = h.ruin || 0; burning.push(h);
   keepOrig(h); if (!h.sooty) { h.sooty = true; tmpC.copy(h.orig.c).lerp(SOOT, .55); cityWalls.setColorAt(h.i, tmpC); cityWalls.instanceColor.needsUpdate = true; }
   if (quiet) return;
   addXP('d', 1.5); S.alarm = clamp(S.alarm + .5, 0, 100);
@@ -1104,8 +1142,9 @@ const igniteHouse = (h, quiet) => {
 };
 const charHouse = (h, silent) => {
   keepOrig(h);
-  h.dead = true; h.rb = rnd(150, 300); if (!charred.includes(h)) charred.push(h); h.burn = 0; h.heat = 0; h.box.h = h.h * .55;
-  h.orig.mw.decompose(hP, hQ, hS); hS.y = h.h * .55 + 1.5; hM.compose(hP, hQ, hS); cityWalls.setMatrixAt(h.i, hM);
+  // Schutt und Asche: nur ein niedriger, verkohlter Trümmerhaufen bleibt
+  h.dead = true; h.rb = rnd(320, 520); h.ash = 40; if (!charred.includes(h)) charred.push(h); h.burn = 0; h.heat = 0; h.fire = 0; h.ruin = 0; h.box.h = h.h * .2;
+  h.orig.mw.decompose(hP, hQ, hS); hS.y = h.h * .07 + 1.5; hS.x *= .96; hS.z *= .96; placeRubble(h); hM.compose(hP, hQ, hS); cityWalls.setMatrixAt(h.i, hM);
   hM.makeScale(0, 0, 0); cityRoofs.setMatrixAt(h.i, hM);
   cityWalls.setColorAt(h.i, CHAR);
   cityWalls.instanceMatrix.needsUpdate = cityRoofs.instanceMatrix.needsUpdate = true; cityWalls.instanceColor.needsUpdate = true;
@@ -1125,21 +1164,37 @@ const applyHouses = () => {
 const updateHouses = dt => {
   for (let i = burning.length - 1; i >= 0; i--) {
     const h = burning[i]; h.burn += dt;
-    const top = h.b + h.h, k = h.burn < 1.5 ? h.burn / 1.5 : h.burn > 11 ? (14 - h.burn) / 3 : 1;
-    if (Math.random() < .85 * k) fire.emit(h.x + rnd(-h.w, h.w) * .4, top + rnd(-3, 2), h.z + rnd(-h.d, h.d) * .4, rnd(-1, 1), rnd(5, 10), rnd(-1, 1), rnd(.6, 1.1), 3, rnd(7, 11), F0, F1, .9, { rise: 6 });
-    if (Math.random() < .3 * k) smoke.emit(h.x, top + 4, h.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 24, SM0, SM1, .5, { rise: 2, fin: .1 });
-    if (h.burn > 3 && Math.random() < dt * .22) {
+    /* Brand: wächst von selbst, Löscher drücken ihn herunter; je heftiger, desto weniger hilft Wasser */
+    const nd = h.dousers || 0, f0 = h.fire;
+    h.fire += dt * (.035 - nd * .06 * Math.max(.15, 1 - f0 * .55));
+    h.ruin += dt * Math.max(0, h.fire) / 28;          // Bausubstanz brennt weg
+    const top = h.b + h.h * (1 - Math.min(.6, h.ruin * .6)), k = clamp(h.fire, 0, 1.6) * Math.min(1, h.burn / 1.2);
+    for (let e = k * (coarse ? 1.2 : 1.8); e > 0; e--) if (Math.random() < Math.min(1, e)) fire.emit(h.x + rnd(-h.w, h.w) * .45, top + rnd(-3, 2), h.z + rnd(-h.d, h.d) * .45, rnd(-1, 1), rnd(5, 10), rnd(-1, 1), rnd(.6, 1.1), 3, rnd(7, 11) * (.7 + k * .4), F0, F1, .9, { rise: 6 });
+    if (Math.random() < .35 * k) smoke.emit(h.x, top + 4, h.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 24 + k * 10, SM0, SM1, .5, { rise: 2, fin: .1 });
+    if (nd && Math.random() < dt * 3) smoke.emit(h.x + rnd(-3, 3), top, h.z + rnd(-3, 3), 0, rnd(4, 7), 0, 1.6, 3, 10, [.85, .87, .9], [.95, .95, .97], .45, { rise: 2, fin: .1 });
+    // Dach sackt ein, Wände werden schwarz
+    if (h.ruin > .35 && !h.roofDown) { h.roofDown = true; h.orig.mr.decompose(hP, hQ, hS); hP.y -= h.h * .25; hS.multiplyScalar(.75); hM.compose(hP, hQ, hS); cityRoofs.setMatrixAt(h.i, hM); cityRoofs.instanceMatrix.needsUpdate = true; tmpC.copy(h.orig.c).lerp(CHAR, .8); cityWalls.setColorAt(h.i, tmpC); cityWalls.instanceColor.needsUpdate = true; }
+    if (h.burn > 3 && Math.random() < dt * .22 * clamp(h.fire, .2, 1.5)) {
       const a = Math.random() * 6.283, n = houseAt(h.x + Math.cos(a) * 15, h.z + Math.sin(a) * 15);
       if (n && n.house !== h) igniteHouse(n.house, true);
     }
-    // Die Leute löschen: ohne neues Feuer geht der Brand oft aus, bevor das Haus einstürzt
-    if (h.burn > 4 && T - (h.hT || 0) > 4 && Math.random() < dt * .12) {
-      burning.splice(i, 1); h.burn = 0; h.heat = 0; h.rb = rnd(60, 120); charred.push(h);
-      for (let k = 0; k < 8; k++) smoke.emit(h.x + rnd(-3, 3), top, h.z + rnd(-3, 3), rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 4, 14, [.85, .87, .9], [.95, .95, .97], .6, { rise: 2, fin: .1 });
+    // gelöscht: verrußt, aber es steht noch
+    if (h.fire <= 0) {
+      burning.splice(i, 1); h.burn = 0; h.heat = 0; h.fire = 0; h.rb = rnd(60, 120); charred.push(h);
+      if (h.roofDown) { h.roofDown = false; cityRoofs.setMatrixAt(h.i, h.orig.mr); cityRoofs.instanceMatrix.needsUpdate = true; }
+      for (let k2 = 0; k2 < 10; k2++) smoke.emit(h.x + rnd(-3, 3), top, h.z + rnd(-3, 3), rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 4, 14, [.85, .87, .9], [.95, .95, .97], .6, { rise: 2, fin: .1 });
       continue;
     }
-    if (h.burn > 14) { burning.splice(i, 1); charHouse(h); }
+    // zu lange gebrannt: Einsturz zu Schutt und Asche
+    if (h.ruin >= 1) {
+      burning.splice(i, 1); h.roofDown = false; charHouse(h);
+      burst(h.x, h.b + h.h * .3, h.z, 30, 12, false); sfx.boom(.5, 300, .9);
+      for (let k2 = 0; k2 < 14; k2++) smoke.emit(h.x + rnd(-h.w, h.w) * .5, h.b + 2, h.z + rnd(-h.d, h.d) * .5, rnd(-4, 4), rnd(3, 8), rnd(-4, 4), 2.5, 6, 20, [.35, .32, .3], [.6, .58, .55], .7, { drag: 1, rise: 1 });
+    }
   }
+  // Glut und Rauch über den Trümmern
+  for (const h of charred) if (h.ash > 0) { h.ash -= dt; if (Math.random() < .5 * dt * 6) smoke.emit(h.x + rnd(-3, 3), h.b + h.h * .2 + 1, h.z + rnd(-3, 3), 0, rnd(3, 6), 0, 3, 4, 14, SM0, SM1, .35, { rise: 1.5, fin: .1 }); if (Math.random() < dt * 3) fire.emit(h.x + rnd(-h.w, h.w) * .4, h.b + h.h * .2 + .5, h.z + rnd(-h.d, h.d) * .4, 0, rnd(1, 3), 0, .5, 1.2, 2.5, F0, F1, .8); }
+  updateDousers(dt);
   // Wiederaufbau: verkohlte und verrußte Häuser werden nach und nach wieder hergerichtet
   for (let i = charred.length - 1; i >= 0; i--) {
     const h = charred[i]; if (h.burn > 0) continue;
@@ -1152,6 +1207,45 @@ const updateHouses = dt => {
     if (Math.random() < .25 * k) smoke.emit(b.px, b.py + 3, b.pz, rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 5, 18, SM0, SM1, .45, { rise: 2, fin: .1 });
     if (b.sc <= 0) { scorched.splice(i, 1); b.heat = 0; }
   }
+};
+/* ---------- Löschtrupps: Leute rennen mit Eimern zu brennenden Häusern und schütten Wasser ---------- */
+const splash = new PS(coarse ? 360 : 600, false), WA0 = [.75, .88, 1], WA1 = [.55, .7, .9];
+const bucketGeo = new R.CylinderGeometry(.22, .17, .35, 8), bucketMat = mat(0x7a5a38);
+const updateDousers = dt => {
+  const dp = dragon.pos, dragonNear = h => mode === 'fly' && Math.hypot(dp.x - h.x, dp.z - h.z) < 45 && dp.y - h.b < 60;
+  for (const h of houses) h.dousers = 0;
+  for (const n of npcs) {
+    if (n.kind !== 'civ') continue;
+    if (n.state === 'douse') {
+      const h = n.dh;
+      if (!h || !(h.burn > 0) || h.dead || dragonNear(h)) { n.state = dragonNear(h || n) ? 'flee' : 'patrol'; n.t = 4; n.dh = null; n.wp = null; n.cool = 6; n.next = n.node = [Math.round(n.x / ROAD), Math.round(n.z / ROAD)]; n.tx = n.next[0] * ROAD; n.tz = n.next[1] * ROAD; if (n.bucket) n.bucket.visible = false; continue; }
+      if (n.atFire) {
+        h.dousers++;
+        n.yaw = Math.atan2(-(h.x - n.x), -(h.z - n.z));
+        if (Math.random() < dt * 9) {  // Wasserschwall im Bogen aufs Haus
+          const sy = G(n.x, n.z) + 1.5, ty = h.b + h.h * .8, dx = h.x - n.x, dz = h.z - n.z, t = .75;
+          splash.emit(n.x, sy, n.z, dx / t + rnd(-1.5, 1.5), (ty - sy) / t + 14 * t * .5 + rnd(-1, 1), dz / t + rnd(-1.5, 1.5), t, 1, 3.4, WA0, WA1, .9, { rise: -14 });
+        }
+      }
+    } else if (n.state === 'patrol' && !(n.cool > 0)) {
+      // freie Leute in der Nähe eines Brandes helfen mit (höchstens 3 je Haus)
+      for (const h of burning) {
+        if (Math.abs(h.x - n.x) + Math.abs(h.z - n.z) > 200 || (h.crew || 0) >= 3 || dragonNear(h)) continue;
+        h.crew = (h.crew || 0) + 1; n.state = 'douse'; n.dh = h; n.atFire = false;
+        // Standplatz auf der nächsten Straße vor dem Haus, Weg über die Kreuzungen (nicht durch Häuser)
+        const gx = Math.round(h.x / ROAD) * ROAD, gz = Math.round(h.z / ROAD) * ROAD, nx = Math.round(n.x / ROAD) * ROAD, nz = Math.round(n.z / ROAD) * ROAD, j = rnd(-5, 5);
+        const vert = Math.abs(h.x - gx) < Math.abs(h.z - gz);
+        if (vert) { n.dx = gx + Math.sign(h.x - gx || 1) * 2.5; n.dz = h.z + j; n.wp = [[nx, nz], [gx, nz], [gx, n.dz]]; }
+        else { n.dz = gz + Math.sign(h.z - gz || 1) * 2.5; n.dx = h.x + j; n.wp = [[nx, nz], [nx, gz], [n.dx, gz]]; }
+        if (Math.abs(n.x - nx) > 1 && Math.abs(n.z - nz) > 1) n.wp.shift();
+        if (!n.bucket) { n.bucket = new R.Mesh(bucketGeo, bucketMat); n.bucket.position.set(.38, .95, -.1); n.g.add(n.bucket); }
+        n.bucket.visible = true; break;
+      }
+    } else if (n.cool > 0) n.cool -= dt;
+  }
+  for (const h of burning) h.crew = 0;
+  for (const n of npcs) if (n.state === 'douse' && n.dh) n.dh.crew = (n.dh.crew || 0) + 1;
+  splash.update(dt);
 };
 /* ---------- Die Stadt wehrt sich: Netze, Harpunen, Ballons ---------- */
 const netGeo = new R.IcosahedronGeometry(1, 1), netMat = new R.MeshBasicMaterial({ color: 0xd8c8a0, wireframe: true });
