@@ -374,6 +374,15 @@ const rest = () => {
 };
 /* Feuerball & Brüllen */
 const balls = [];
+/* Feuerball-Modell (Flammenkopf vorn, Schweif hinten); bis es geladen ist, eine leuchtende Kugel */
+let flameProto = null;
+loadModelFile('assets/flame').then(gl => {
+  const o = gl.scene, bb = new R.Box3().setFromObject(o), sz = bb.getSize(new R.Vector3()), c = bb.getCenter(new R.Vector3());
+  o.position.sub(c); const g = new R.Group(); g.add(o); g.scale.setScalar(7 / Math.max(sz.x, sz.y, sz.z));
+  o.traverse(n => { if (n.isMesh) { const m = n.material; m.emissive = new R.Color(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = 1.3; m.roughness = 1; m.metalness = 0; m.envMapIntensity = 0; n.castShadow = false; n.frustumCulled = false; } });
+  flameProto = g;
+}).catch(() => {});
+const UPV = new R.Vector3(0, 1, 0);
 const fireball = () => {
   if (dL() < 3) { toast('Feuerball ab Drachenstufe 3'); return; }
   if (S.dfire < 25) { toast('Zu wenig Feuer'); return; }
@@ -384,7 +393,10 @@ const fireball = () => {
     // Sattel-Ansicht: aus dem Maul vor der Kamera, genau dorthin, wo die Bildmitte zeigt
     camera.localToWorld(p.set(0, -1.3, -6)); camera.getWorldDirection(dir);
   } else { const fp = d.pitch - d.aim; dir.set(-Math.sin(d.yaw) * Math.cos(fp), Math.sin(fp), -Math.cos(d.yaw) * Math.cos(fp)); }
-  const m = new R.Mesh(geo.sph, M.glow); m.scale.setScalar(1.4); m.position.copy(p); m.layers.set(1); scene.add(m);
+  let m;
+  if (flameProto) { m = flameProto.clone(); m.quaternion.setFromUnitVectors(UPV, dir.clone().normalize()); }
+  else { m = new R.Mesh(geo.sph, M.glow); m.scale.setScalar(1.4); }
+  m.position.copy(p); m.layers.set(1); scene.add(m);
   balls.push({ m, v: dir.multiplyScalar(140).add(d.vel), life: 3 });
   sfx.boom(.6, 1500, .5);
 };
@@ -1158,6 +1170,7 @@ const updateCombat = (dt, firing) => {
   /* Feuerbälle */
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i]; b.life -= dt; b.v.y -= 10 * dt; b.m.position.addScaledVector(b.v, dt);
+    if (!b.m.isMesh) b.m.quaternion.setFromUnitVectors(UPV, tmp.copy(b.v).normalize());
     const q = b.m.position;
     for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, F0, F1, 1);
     let hit = q.y < G(q.x, q.z) + 1 || b.life <= 0;

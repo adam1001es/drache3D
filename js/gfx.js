@@ -21,21 +21,24 @@ const shadowFocus = new R.Vector3();
 const updateShadow = focus => {
   if (!renderer.shadowMap.enabled) return;
   const t = 340 / (quality === 2 ? 2048 : 1024);
-  shadowFocus.set(Math.round(focus.x / t) * t, Math.round(focus.y / t) * t, Math.round(focus.z / t) * t);
-  sunL.target.position.copy(shadowFocus);
   // Tagsüber Sonne, nachts Mond (gespiegelt über den Himmel); in der Dämmerung flach über dem Horizont
   const d = sunDir.y > .02 ? sunDir : sunDir.y < -.12 ? tmpSun.set(-sunDir.x, Math.max(.35, -sunDir.y), sunDir.z).normalize() : tmpSun.set(sunDir.x, .02, sunDir.z).normalize();
+  /* Schattenmitte im Lichtraum auf ganze Schatten-Pixel einrasten: Schattenkanten zittern nicht beim Fliegen */
+  shU.copy(d).cross(shUp).normalize(); shV.copy(shU).cross(d).normalize();
+  const a = Math.round(focus.dot(shU) / t) * t, b = Math.round(focus.dot(shV) / t) * t, c = focus.dot(d);
+  shadowFocus.copy(shU).multiplyScalar(a).addScaledVector(shV, b).addScaledVector(d, c);
+  sunL.target.position.copy(shadowFocus);
   sunL.position.copy(shadowFocus).addScaledVector(d, 600);
   sunL.castShadow = sunDir.y > -.02 || sunDir.y < -.12;
 };
-const tmpSun = new R.Vector3();
+const tmpSun = new R.Vector3(), shU = new R.Vector3(), shV = new R.Vector3(), shUp = new R.Vector3(0, 1, 0);
 
 /* ---------- Himmelslicht: der Himmel spiegelt sich auf allen Oberflächen ---------- */
 const pmrem = new R.PMREMGenerator(renderer);
 const envScene = new R.Scene(), envSun = new R.Vector3(9, 9, 9);
 let envRT = null;
 const updateEnv = force => {
-  if (!force && envSun.distanceTo(sunDir) < .04) return;
+  if (!force && envSun.distanceTo(sunDir) < .015) return;
   envSun.copy(sunDir);
   scene.remove(sky); envScene.add(sky);
   const rt = pmrem.fromScene(envScene, 0, 1, 20000);
@@ -67,6 +70,11 @@ const grade = new R.ShaderPass({
     }`
 });
 composer.addPass(grade);
+/* Kantenglättung zum Schluss: ruhige Hauskanten, Dächer und Fenster ohne Treppen-Flimmern */
+const fxaa = new R.ShaderPass(R.FXAAShader);
+composer.addPass(fxaa);
+const fxaaSize = () => { const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr)); };
+fxaaSize();
 
 const applyQuality = q => {
   quality = q;
@@ -74,7 +82,7 @@ const applyQuality = q => {
   const pr = [1, coarse ? 1.25 : 1.5, coarse ? 1.6 : 2][q];
   renderer.setPixelRatio(Math.min(devicePixelRatio, pr));
   composer.setPixelRatio && composer.setPixelRatio(Math.min(devicePixelRatio, pr));
-  composer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight); fxaaSize();
   const on = q >= 1;
   if (renderer.shadowMap.enabled !== on) { renderer.shadowMap.enabled = on; scene.traverse(c => { if (c.material) [].concat(c.material).forEach(m => { m.needsUpdate = true; }); }); }
   const ms = q === 2 ? 2048 : 1024;
@@ -84,7 +92,7 @@ const applyQuality = q => {
 };
 const cycleQuality = () => applyQuality((quality + 1) % 3);
 for (const el of document.querySelectorAll('.gfx')) el.onclick = cycleQuality;
-addEventListener('resize', () => { composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { composer.setSize(innerWidth, innerHeight); fxaaSize(); });
 
 const renderFrame = (focus, night) => {
   updateShadow(focus);
@@ -160,7 +168,7 @@ const fitModel = (o, m) => {
         Object.assign(sh.uniforms, wingU);
         sh.vertexShader = 'varying vec3 vWingP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWingP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = 'uniform float wingOnly;\nuniform vec3 wingC;\nuniform vec3 wingR;\nuniform float wingW;\nvarying vec3 vWingP;\n' +
-          sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5) { float e = (abs(dot(vWingP - wingC, wingR)) - wingW) / (wingW * .03); float n = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453); if (e < n) discard; }');
+          sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5 && abs(dot(vWingP - wingC, wingR)) < wingW) discard;');
         stylize(sh, 2.0);
         c2.material.roughness = Math.max(c2.material.roughness, .85); c2.material.envMapIntensity = .35;
       };

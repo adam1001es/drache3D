@@ -117,14 +117,14 @@ renderer.domElement.id = 'gl';
 document.body.prepend(renderer.domElement);
 const scene = new R.Scene();
 scene.fog = new R.Fog(0xd99a6c, 350, 2800);
-const camera = new R.PerspectiveCamera(72, innerWidth / innerHeight, .2, 12000);
+const camera = new R.PerspectiveCamera(72, innerWidth / innerHeight, .5, 5000);   // enger Tiefenbereich: kein Flimmern von Flächen in der Ferne
 camera.layers.enable(1);
 scene.add(camera);
 const hemi = new R.HemisphereLight(0xffffff, 0x4a4030, .5);
 const sunL = new R.DirectionalLight(0xffffff, 1.2);
 scene.add(hemi, sunL, sunL.target);
 
-const sky = new R.Sky(); sky.scale.setScalar(10000); scene.add(sky);
+const sky = new R.Sky(); sky.scale.setScalar(4500); scene.add(sky);
 { const u = sky.material.uniforms; u.turbidity.value = 10; u.rayleigh.value = 3; u.mieCoefficient.value = .008; u.mieDirectionalG.value = .86; }
 const sunDir = new R.Vector3();
 
