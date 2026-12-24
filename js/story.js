@@ -203,11 +203,17 @@ for (const w of wards) {
       if (brk > 0.) { float e = texture2D(uNz, q * .9).g; if (e < brk * 1.05) discard; c += vec3(1.2, .9, 1.6) * smoothstep(.16, 0., e - brk * 1.05); a = max(a, .8 * smoothstep(.16, 0., e - brk * 1.05)); }
       gl_FragColor = vec4(c, clamp(a, 0., .92) * pw * fogK(vD)); }` }));
   sh.m.position.set(t.x, y, t.z); sh.m.scale.set(a, h, a); sh.m.renderOrder = 3; sh.m.frustumCulled = false; sh.m.layers.set(1); scene.add(sh.m);
-  /* Band: Energie fließt sichtbar von der Anlage zur Kuppel */
-  const gy = G(w.x, w.z), dx = t.x - w.x, dz = t.z - w.z, dl = Math.hypot(dx, dz) || 1, k = 1 - (a * .8) / dl, top = new R.Vector3(w.x, gy + 11, w.z), end = new R.Vector3(w.x + dx * k, y + h * .6, w.z + dz * k), mid = top.clone().lerp(end, .35); mid.y = Math.max(top.y, end.y) + 7;
+  /* Kristallsäule neben der Anlage: die Quelle des Schilds, hier wird er ausgeschaltet */
+  w.px = w.x; w.pz = w.z;
+  { let best = -1e9; for (let k = 0; k < 12; k++) { const q = k / 12 * Math.PI * 2, x = w.x + Math.cos(q) * 5.2, z = w.z + Math.sin(q) * 5.2; if (boxAt(x, z) || waterDist(x, z) > -4) continue; const v = Math.hypot(x - t.x, z - t.z) - Math.abs(H(x, z) - H(w.x, w.z)) * 3; if (v > best) { best = v; w.px = x; w.pz = z; } } }
+  { const l = [piece(geo.cyl8, 0x3b3640, 0, -1, 0, 1.7, 1.7, 1.7), piece(geo.cyl8, 0x47414c, 0, .7, 0, 1.15, .7, 1.15)]; for (let k = 0; k < 4; k++) { const q = k / 4 * Math.PI * 2 + .8; l.push(piece(geo.boxB, 0x2d2932, Math.cos(q) * 1.15, .6, Math.sin(q) * 1.15, .36, 2.6, .36)); }
+    const o = new R.Mesh(weld(mergeGeo(l)), propMat('posts', { roughness: .8 })); o.position.set(w.px, G(w.px, w.pz), w.pz); L1(o); scene.add(o); if (w.px !== w.x) addBox(w.px, w.pz, 1.1, 1.1, 3);
+    sh.cry = new R.Mesh(new R.OctahedronGeometry(1, 0), new R.MeshStandardMaterial({ color: C(0x7a4cff), roughness: .15, metalness: .1, flatShading: true, emissive: C(0x7a3cf0), emissiveIntensity: 1.1, envMapIntensity: 1 })); sh.cry.scale.set(.95, 1.9, .95); L1(sh.cry); scene.add(sh.cry); }
+  /* Band: Energie fließt sichtbar vom Kristall zur Kuppel */
+  const gy = G(w.px, w.pz), dx = t.x - w.px, dz = t.z - w.pz, dl = Math.hypot(dx, dz) || 1, k = 1 - (a * .8) / dl, top = new R.Vector3(w.px, gy + 4.2, w.pz), end = new R.Vector3(w.px + dx * k, y + h * .6, w.pz + dz * k), mid = top.clone().lerp(end, .35); mid.y = Math.max(top.y, end.y) + 7;
   sh.top = top; sh.cv = new R.QuadraticBezierCurve3(top, mid, end); sh.ru = { foc: { value: 0 }, cut: { value: 0 }, grow: { value: 1 }, on: { value: 1 } };
   sh.rib = new R.Mesh(new R.TubeGeometry(sh.cv, 30, .85, 8, false), glowMat(Object.assign({ wide: { value: .0012 }, col: { value: C(0x9a5cff) } }, sh.ru), 'float pl = pow(.5 + .5 * sin(vUv.x * 26. - uTm * 7.), 4.); a = pow(e, 1.3) * (.5 + pl * 1.1); c *= 1.1 + pl;'));
-  sh.orb = new R.Mesh(new R.SphereGeometry(1.7, 16, 12), glowMat(Object.assign({ col: { value: VIO.hot } }, sh.ru), 'a = .35 + pow(e, 2.) * 1.1; c *= 1.3 + .25 * sin(uTm * 3.);')); sh.orb.position.copy(top);
+  sh.orb = new R.Mesh(new R.SphereGeometry(2.7, 16, 12), glowMat(Object.assign({ col: { value: VIO.hot } }, sh.ru), 'a = pow(e, 2.4) * (.5 + foc * .3 + .12 * sin(uTm * 3.));')); sh.orb.position.copy(top);
   sh.beam = new R.Mesh(beamGeo, glowMat(Object.assign({ wide: { value: .0016 }, col: { value: C(0x8a4cff) } }, sh.ru), 'a = pow(e, 1.8) * pow(1. - vUv.y, 1.6) * (.22 + foc * .55);')); sh.beam.position.copy(top); sh.beam.scale.set(1.5, 70, 1.5);
   for (const o of [sh.rib, sh.orb, sh.beam]) { o.renderOrder = 4; o.layers.set(1); o.frustumCulled = false; scene.add(o); }
 }
@@ -235,12 +241,13 @@ const sat = v => clamp(v, 0, 1), eio = u => { u = sat(u); return u * u * (3 - 2 
 const Cine = (() => {
   const el = $('cine'), fd = $('fade'), c = { p: new R.Vector3(), l: new R.Vector3(), fov: 52 };
   let seq = null, i = 0, t = 0, T0 = 0, done = null, op = 0, opS = -1;
-  const enter = k => { i = k; t = 0; const s = seq[i]; el.classList.toggle('hold', !!s.hold); if (s.ini) s.ini(); };
+  const cp = $('cap'), say = x => { if (cp._t !== x) { cp._t = x; cp.textContent = x; cp.classList.remove('in'); void cp.offsetWidth; if (x) cp.classList.add('in'); } };
+  const enter = k => { i = k; t = 0; const s = seq[i]; say(s.say || ''); el.classList.toggle('hold', !!s.hold); if (s.ini) s.ini(); };
   const api = {
     ride: false, back: 'foot', get on() { return !!seq; }, focus: c.l,
     play(shots, fin) {
       if (!ui.bigmap.hidden) toggleMap();
-      if (!seq) this.back = mode === 'fly' ? 'fly' : 'foot';
+      say(''); if (!seq) this.back = mode === 'fly' ? 'fly' : 'foot';
       closeDialog(); freeMouse(); seq = shots; done = fin; T0 = 0; mode = 'cine'; ROOT.classList.add('cine'); el.hidden = false; enter(0);
     },
     end() { if (!seq) return; const f = done; seq = done = null; mode = this.back; ROOT.classList.remove('cine'); el.hidden = true; look.idle = 9; goal.t = 0; if (f) f(); },
@@ -278,7 +285,7 @@ const FIRE_V = [.75, .5, 1], FIRE_V1 = [.3, .06, 1];
 /* Aussichtshügel: Reiter und Drache blicken auf den ersten Stützpunkt */
 const placeAtHill = () => {
   const [x, z] = CITY.look, a = Math.atan2(-(FIRST.x - x), -(FIRST.z - z)), fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a);
-  rider.pos.set(x - rx * 1.5, 0, z - rz * 1.5); rider.yaw = a; dragon.pos.set(x + rx * 6.5 + fx * 2, 0, z + rz * 6.5 + fz * 2); dragon.yaw = a + .12; return a;
+  rider.pos.set(x - rx * 1.5, 0, z - rz * 1.5); rider.yaw = a; dragon.pos.set(x + rx * 8.5 + fx, 0, z + rz * 8.5 + fz); dragon.yaw = a + .12; return a;
 };
 const friend = { w: null, t: 0 };
 const Story = (() => {
@@ -344,11 +351,13 @@ const Story = (() => {
       if (s.brk) { s.brk += dt / 1.1; s.u.brk.value = Math.min(1, s.brk); s.ru.cut.value = Math.min(1, s.brk * 1.6); if (s.brk >= 1) { s.brk = 0; s.pow = s.powT = 0; s.u.brk.value = 0; } }
       const tr = s.t === gt || s.fx ? 1 : 0, far = !tr && Math.hypot(camera.position.x - s.x, camera.position.z - s.z) > 750; s.u.foc.value += (tr * .6 + s.flash - s.u.foc.value) * tk; s.ru.foc.value += (tr * .7 + s.flash * .6 - s.ru.foc.value) * tk;
       s.u.pw.value = s.pow; s.ru.on.value = sat((s.pow - .3) * 1.5) * (s.brk ? sat(1.6 - s.brk * 1.6) : 1);
-      s.m.visible = s.pow > .01; s.rib.visible = s.orb.visible = s.beam.visible = s.ru.on.value > .01 && !far; s.orb.scale.setScalar(1 + s.flash * .5 + Math.sin(T * 3) * .06);
+      s.m.visible = s.pow > .01; s.rib.visible = s.orb.visible = s.beam.visible = s.ru.on.value > .01 && !far; s.orb.scale.setScalar(1 + s.flash * .3 + Math.sin(T * 3) * .06);
+      { const y = s.top.y + Math.sin(T * 1.6 + s.a) * .18, on1 = !s.w.dead && !s.t.dead; s.cry.position.set(s.w.px, on1 ? y : s.top.y - 3.1, s.w.pz); s.cry.rotation.y = T * .8; s.cry.visible = on1; }
     }
     /* Landekreis an der Anlage */
     const lr = mode === 'fly' && goal.step === 1 && goal.tg && goal.tg.ward ? 1 : 0; landU.on.value += (lr - landU.on.value) * Math.min(1, dt * 3); landRing.visible = landU.on.value > .02;
-    if (lr) { const w = goal.tg.ward; landRing.position.set(w.x, G(w.x, w.z) - 1, w.z); landRing.scale.set(9, 9, 9); }
+    if (lr) { const w = goal.tg.ward; landRing.position.set(w.px, G(w.px, w.pz) - 1, w.pz); landRing.scale.set(9, 9, 9); }
+    if (les && !S.shown && playing() && !dlgOpen && !sab && goal.tg === FIRST && goal.step === 1 && Math.hypot(me.x - FIRST.x, me.z - FIRST.z) < 175) showWard(FIRST);
     /* Der Gefangene: sinkt unter der Last der Ketten, mit jeder gerissenen hebt er den Kopf höher */
     const cd = camera.position.distanceTo(captive.g.position); captive.g.visible = captive.ready && !captive.gone && cd < 1300; irons.visible = cd < 420;
     if (captive.g.visible && !scripted) {
@@ -374,21 +383,21 @@ const Story = (() => {
     captive.bow = 0; captive.fly = 0; captive.struggle = 1; captive.look = 0;
     const T1 = 4.3;
     Cine.play([
-      { d: T1, fi: .5, fo: .25, wide: 1.75,
+      { d: T1, fi: .5, fo: .25, wide: 1.75, say: 'Der Orden hält ihn in Ketten.',
         ini() { wyrmRoar(.8); },
         upd(dt, t, u) {
           linkOf.forEach((l, i) => { const s = .5 + ringOrder.indexOf(i) * step1, g = sat((t - s) / .55); l.u.grow.value = g; l.fx = 1; if (g >= 1 && !l.show) { l.show = 1; clank(); shake = .3; captive.struggle = 1; const p = postTip[i]; for (let k = 0; k < 10; k++) fire.emit(p.x, p.y, p.z, rnd(-9, 9), rnd(2, 14), rnd(-9, 9), rnd(.4, .9), 1.4, .3, FIRE_V, FIRE_V1, 1, { drag: 1, rise: -14 }); } });
           captive.struggle = t < 2.9 ? .75 + .25 * Math.sin(t * 9) : Math.max(0, captive.struggle - dt * 1.4); captive.bow = eio((t - 2.7) / 1.1); captive.gape = t < 1.4 ? sat(t * 3) : Math.max(0, captive.gape - dt * 2); if (t > .15 && t < 1.2) plume();
         },
         cam(u, t, c) { const a = facing() + .5 - u * .35; at(c, a, 64 - 6 * eio(u), 30 + 5 * u); c.l.set(prison.x, prison.y + 15 - 3 * eio(u), prison.z); c.fov = 50; } },
-      { d: 3.4, fo: .25,
+      { d: 3.4, fo: .25, say: 'Jeder Stützpunkt hält eine Kette.',
         ini() { F.shield && (F.shield.fx = 1); },
         upd(dt, t, u) { for (const l of linkOf) l.fx = l === fl ? 1 : 0; if (F.shield && t > 1.7 && !F.shield.powT) { F.shield.powT = 1; F.shield.flash = 1; sfx.tone(140, 420, 1.1, 'sine', .14); } captive.bow = 1; captive.struggle = 0; },
         cam(u, t, c) {
           const e = eio(u), dx = F.x - prison.x, dz = F.z - prison.z, L = Math.hypot(dx, dz), fx = dx / L, fz = dz / L, h = F.d.h;
           c.p.set(prison.x - fx * 60 - fz * 55 + (fx * (L - 115 - h * .5) + fz * 21) * e, prison.y + 58 + (F.base + Math.max(66, h * .7 + 26) - prison.y - 58) * e, prison.z - fz * 60 + fx * 55 + (fz * (L - 115 - h * .5) - fx * 21) * e);
           const q = sat(u * 1.5); c.l.set(prison.x + dx * (.25 + .75 * q), prison.y + 40 + (F.base + h * .5 - prison.y - 40) * q, prison.z + dz * (.25 + .75 * q)); c.fov = 54; } },
-      { d: 3.9,
+      { d: 3.9, say: 'Fang hier an.',
         ini() { F.shield && (F.shield.fx = 0, F.shield.pow = 1); for (const s of shields) if (s !== F.shield) s.powT = S.les ? 1 : .28; camYaw = yaw; camPitch = .16; },
         upd(dt, t) { for (const l of linkOf) l.fx = l === fl ? 1 : 0; if (t > 1.1 && !this.r) { this.r = 1; sfx.tone(210, 130, .7, 'sawtooth', .09); } },
         cam(u, t, c) {
@@ -401,18 +410,33 @@ const Story = (() => {
     Cine.back = 'foot';
   };
 
+  /* ---------- Woher kommt der Schild? Einmal zeigen: Kuppel, Band, Kristall ---------- */
+  const showWard = t => {
+    const s = t.shield, w = t.ward; if (!s || !w || w.dead) return; S.shown = true;
+    /* freie Sicht auf den Kristall suchen */
+    const gy = G(w.px, w.pz); let ang = 0, bs = -1e9;
+    for (let k = 0; k < 24; k++) { const q = k / 24 * Math.PI * 2; let c = 0; for (let r = 3; r <= 19; r += 2) { const x = w.px + Math.cos(q) * r, z = w.pz + Math.sin(q) * r; if (surfaceH(x, z) < gy + 2.5 + r * .4) c++; else break; } const v = c * 3 + Math.cos(q - Math.atan2(w.pz - t.z, w.px - t.x)); if (v > bs) { bs = v; ang = q; } }
+    const me = (mode === 'fly' ? dragon.pos : rider.pos).clone(), a0 = Math.atan2(me.z - t.z, me.x - t.x), h = t.base + t.d.h * .5, r0 = s.a + 62, lk0 = [camYaw, camPitch, aimPitch];
+    const P0 = new R.Vector3(t.x + Math.cos(a0) * r0, h + 30, t.z + Math.sin(a0) * r0), P1 = new R.Vector3(w.px + Math.cos(ang) * 14, gy + 8.5, w.pz + Math.sin(ang) * 14), L0 = new R.Vector3(t.x, h, t.z), L1p = new R.Vector3(w.px, gy + 3.4, w.pz);
+    Cine.play([
+      { d: 2.5, fi: .25, say: 'Der Schild hält dein Feuer ab.', ini() { s.fx = 1; s.flash = 1; sfx.tone(180, 420, .9, 'sine', .12); }, upd(dt, q) { if (q > .5 && !this.r) { this.r = 1; vA1.copy(P0).sub(L0).normalize(); shieldHit(s, s.x + vA1.x * s.a, h, s.z + vA1.z * s.a); } }, cam(u, q, c) { c.p.copy(P0); c.l.copy(L0); c.fov = 52; } },
+      { d: 4, fo: .25, say: 'Er kommt aus diesem Kristall. Lande dort und schalte ihn aus.', upd(dt, q) { s.flash = Math.max(s.flash, .5 + .5 * Math.sin(q * 5)); }, cam(u, q, c) { const e = eio(q / 1.9); c.p.lerpVectors(P0, P1, e); c.p.y += Math.sin(e * Math.PI) * 16; c.l.lerpVectors(L0, L1p, eio(q / 1.4)); c.fov = 52; } }
+    ], () => { s.fx = 0; [camYaw, camPitch, aimPitch] = lk0; breather(3); });
+  };
+
   /* ---------- Eine Kette reißt ---------- */
   const chainCut = (t, opens) => {
     const l = link(t); if (!l || !l.alive) return;
     const go = () => {
       if (mode !== 'foot' && mode !== 'fly') { snap(t); return; }
       const a = Math.atan2(t.z - prison.z, t.x - prison.x), side = Math.cos(a - facing()) > .2 ? .75 : 1.25;
-      const shots = [{ d: 3.1, fi: .25, fo: .25, wide: 1.75,
+      const left = linkOf.reduce((q, w) => q + w.alive, 0) - 1;
+      const shots = [{ d: 3.1, fi: .25, fo: .25, wide: 1.75, say: `Eine Kette gerissen! Noch ${left}.`,
         ini() { captive.g.visible = captive.ready; captive.struggle = .3; captive.bow = .15 + .8 * (linkOf.reduce((q, w) => q + w.alive, 0)) / NC; },
         upd(dt, s) { if (s > .45 && l.alive) { snap(t); clank(1.4); sfx.boom(.5, 1500, .5); shake = .4; const p = postTip[linkOf.indexOf(l)]; for (let k = 0; k < 26; k++) fire.emit(p.x, p.y, p.z, rnd(-12, 12), rnd(2, 20), rnd(-12, 12), rnd(.5, 1.2), 1.8, .3, FIRE_V, FIRE_V1, 1, { drag: 1, rise: -16 }); } if (s > .7 && !this.r) { this.r = 1; wyrmRoar(.55); } if (s > .6 && s < 1.9) { captive.struggle = 1; captive.gape = Math.min(1, captive.gape + dt * 4); } else captive.gape = Math.max(0, captive.gape - dt * 2); },
         cam(u, s, c) { at(c, a - side + u * .22, 62, 30 + u * 3); c.l.set(prison.x + Math.cos(a) * 9, prison.y + 14, prison.z + Math.sin(a) * 9); c.fov = 52; } }];
       /* nach dem Lehrstück: die Stadt öffnet sich, alle Kuppeln flammen auf */
-      if (opens) shots.push({ d: 4, fi: .25, fo: .25,
+      if (opens) shots.push({ d: 4, fi: .25, fo: .25, say: 'Jetzt die anderen.',
         ini() { sfx.tone(90, 260, 1.6, 'sine', .14); },
         upd(dt, s) { linkOf.forEach(q => { q.fx = q.alive ? 1 : 0; }); shields.forEach((h, k) => { if (!h.w.dead && s > .5 + k * .22 && !h.lit) { h.lit = 1; h.fx = 1; h.flash = 1; sfx.tone(300 + k * 60, 600 + k * 80, .4, 'sine', .05); } }); },
         cam(u, s, c) { const [x, z] = CITY.center, b = facing() + u * .5; c.p.set(x - Math.cos(b) * 440, prison.y + 160, z - Math.sin(b) * 440); c.l.set(x, prison.y + 10, z); c.fov = 58; } });
@@ -448,5 +472,5 @@ const Story = (() => {
         cam(u, s, c) { const po = camera.aspect < 1, b = this.a + (po ? .15 : .11) - .03 * Math.sin(s * .15), r = R0 - 14 - 12 * Math.cos(s * .12); c.p.set(cx + Math.cos(b) * r, base + 7, cz + Math.sin(b) * r); c.l.set(cx + Math.cos(this.a - .01) * (R0 + 12), base + (po ? -4 : 2), cz + Math.sin(this.a - .01) * (R0 + 12)); c.fov = 56; } }
     ], () => { Cine.ride = false; });
   };
-  return { sync, update, intro, chainCut, finale, shatter, bounce, repel, snap };
+  return { sync, update, intro, chainCut, finale, shatter, bounce, repel, snap, showWard };
 })();

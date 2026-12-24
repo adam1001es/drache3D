@@ -50,9 +50,9 @@ const updateAim = dt => {
 const VIEW_DOWN = () => S.cam === 'fp' ? (camera.aspect < 1 ? .3 : .2) : (camera.aspect < 1 ? .24 : .19);
 
 /* ---------- Auftrag ----------
-   Drei Schritte je Stützpunkt, überall mit demselben Zeichen: 0 Auge (finden), 1 Hand (Anlage sabotieren), 2 Flamme (abbrennen) */
-const goal = { text: '', x: 0, y: 0, z: 0, on: false, t: 0, step: 0, tg: null, icon: 'eye', mount: false };
-const STEP_IC = ['eye', 'hand', 'fire'];
+   Drei Schritte je Stützpunkt, überall mit demselben Zeichen: 0 Auge (finden), 1 Schild aus (Kristall ausschalten), 2 Flamme (abbrennen); dazu höchstens drei Worte */
+const goal = { text: '', x: 0, y: 0, z: 0, on: false, t: 0, step: 0, tg: null, icon: 'eye', mount: false, word: '' };
+const STEP_IC = ['eye', 'shield', 'fire'];
 const updateGoal = dt => {
   goal.t -= dt; if (goal.t > 0) return; goal.t = .3;
   const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot', dist = q => Math.hypot(q.x - me.x, q.z - me.z);
@@ -63,13 +63,14 @@ const updateGoal = dt => {
   /* gewähltes Ziel, sonst das nächste; ein angefangenes Ziel bleibt, bis ein anderes deutlich näher liegt */
   let t = open.find(q => q.id === S.track);
   if (!t) { const n = open.reduce((a, b) => dist(a) <= dist(b) ? a : b), c = goal.tg; t = c && open.includes(c) && (c.ward && c.ward.dead || dist(n) > dist(c) * .55) ? c : n; }
-  goal.tg = t; goal.step = !t.revealed ? 0 : t.ward && !t.ward.dead ? 1 : 2;
+  const atWard = t.ward && !t.ward.dead && Math.hypot(t.ward.px - me.x, t.ward.pz - me.z) < 45;   // schon beim Kristall: nicht mehr suchen lassen
+  goal.tg = t; goal.step = !t.revealed && !atWard ? 0 : t.ward && !t.ward.dead ? 1 : 2;
   let gx = t.x, gz = t.z, gy = t.base + t.d.h + 15, text;
-  if (goal.step === 0) text = 'Folge der Kette zum Stützpunkt';
-  else if (goal.step === 1) { gx = t.ward.x; gz = t.ward.z; gy = G(gx, gz) + (foot ? 9 : 14); text = `${foot ? 'Sabotiere' : 'Lande und sabotiere'}: ${t.ward.name}`; }
-  else { gy = t.base + t.d.h + 6; text = `Brenn nieder: ${t.name}`; }
+  if (goal.step === 0) { text = foot ? 'Finde den Stützpunkt' : 'Folge der Kette'; goal.word = ''; }
+  else if (goal.step === 1) { gx = t.ward.px; gz = t.ward.pz; gy = G(gx, gz) + (foot ? 8 : 12); text = 'Schild ausschalten'; goal.word = foot ? 'Ausschalten' : 'Hier landen'; }
+  else { gy = t.base + t.d.h + 6; text = 'Abbrennen'; goal.word = ''; }
   /* Zu Fuß: für weite Wege und fürs Feuer erst zum Drachen */
-  if (foot && dragon.state === 'landed' && !(S.wounded > 0) && (goal.step === 2 || Math.hypot(gx - me.x, gz - me.z) > 170)) { const p = dragon.pos; set(text, p.x, p.y + 5 + 5 * D.size, p.z, 'mount'); goal.mount = true; }
+  if (foot && dragon.state === 'landed' && !(S.wounded > 0) && (goal.step === 2 || Math.hypot(gx - me.x, gz - me.z) > 170)) { const p = dragon.pos; set('Auf den Drachen', p.x, p.y + 5 + 5 * D.size, p.z, 'mount'); goal.mount = true; goal.word = ''; }
   else set(text, gx, gy, gz, STEP_IC[goal.step]);
 };
 /* Welcher Knopf bringt mich jetzt weiter? Er leuchtet. */
@@ -77,7 +78,8 @@ const nextButton = () => {
   if (!playing() || dlgOpen || !goal.on) return '';
   const c = context, d = Math.hypot(goal.x - (mode === 'fly' ? dragon.pos.x : rider.pos.x), goal.z - (mode === 'fly' ? dragon.pos.z : rider.pos.z));
   if (mode === 'foot') {
-    if (c && (c.icon === 'sab' || goal.mount && c.icon === 'mount')) return 'act';
+    if (S.hunted) return c && c.icon === 'mount' ? 'act' : 'call';
+    if (c && (c.icon === 'shield' || goal.mount && c.icon === 'mount')) return 'act';
     if (goal.mount && !c && d > 30) return 'call';
     return goal.step === 0 && obsTarget ? 'spy' : '';
   }
@@ -133,9 +135,12 @@ const Marks = (() => {
       if (show1) {
         const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot', dist = (x, z) => Math.hypot(x - me.x, z - me.z);
         const m = x => x < 1000 ? Math.round(x / 5) * 5 + ' m' : (x / 1000).toFixed(1) + ' km';
-        if (goal.on && !(goal.step === 2 && aim.lock && mode === 'fly' && dist(goal.x, goal.z) < 60)) { const gd = dist(goal.x, goal.z); if (gd > 9) put('goal', 'goal', goal.x, goal.y, goal.z, m(gd), true, goal.icon); }
+        if (goal.on && !(goal.step === 2 && aim.lock && mode === 'fly' && dist(goal.x, goal.z) < 60)) { const gd = dist(goal.x, goal.z); if (gd > (goal.mount ? 4 : 7)) put('goal', 'goal', goal.x, goal.y, goal.z, (goal.word && gd < 220 ? goal.word + ' · ' : '') + m(gd), true, goal.icon); }
         for (const t of targets) if (t.revealed && !t.dead && t !== goal.tg && dist(t.x, t.z) < 700 && !(aim.lock && aim.lock.o === t)) put('t' + t.id, 'foe', t.x, t.base + t.d.h + 6, t.z, dist(t.x, t.z) < 260 ? t.name : '');
         if (foot) {
+          /* Wachen, die dich sehen (?), jagen (!) oder schlafen */
+          for (let i = 0; i < npcs.length; i++) { const q = npcs[i]; if (q.kind !== 'guard' || dist(q.x, q.z) > 60) continue; const y = G(q.x, q.z);
+            if (q.asleep) put('z' + i, 'zzz', q.x, y + 1.6, q.z, 'z z z'); else if (q.state === 'chase') put('x' + i, 'see hot', q.x, y + 2.9, q.z, '!', true); else if (q.sees) put('q' + i, 'see', q.x, y + 2.9, q.z, '?', true); }
           if (dist(merchant.x, merchant.z) < 130) put('m', 'npc', merchant.x, G(merchant.x, merchant.z) + 3.6, merchant.z, 'Händler');
           if (S.informantAway <= 0 && dist(informant.x, informant.z) < 130) put('i', 'npc', informant.x, G(informant.x, informant.z) + 3, informant.z, 'Informant');
         }

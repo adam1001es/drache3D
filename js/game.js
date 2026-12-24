@@ -42,7 +42,7 @@ const fresh = () => ({
   city: CITY.id, era: CITY.era, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'tp', burnt: [], freed: [], wd: {}, upFire: 0, upArmor: 0, les: false
+  tg: {}, cam: 'tp', burnt: [], freed: [], wd: {}, upFire: 0, upArmor: 0, les: false, shown: false
 });
 let S = fresh();
 /* Stützpunkt nach Rolle (Kommandoposten, Kaserne) – in jeder Stadt anders */
@@ -158,23 +158,17 @@ const wakeAtLair = (text, title) => {
   const [x, z] = LM.lair;
   dragon.pos.set(x + 6, G(x + 6, z), z); dragon.state = 'landed'; dragon.yaw = 0; dragon.pitch = dragon.roll = 0;
   rider.pos.set(x + 1, G(x + 1, z + 7), z + 7);
-  if (lessonOn()) { camYaw = placeAtHill(); for (const o of [rider, dragon]) o.pos.y = G(o.pos.x, o.pos.z); }
+  camYaw = placeAtHill(); camPitch = .16; for (const o of [rider, dragon]) o.pos.y = G(o.pos.x, o.pos.z);   // zurück auf den Hügel vor der Stadt
   mode = 'msg'; S.hunted = false; S.susp = 0; closeDialog();
   for (const n of npcs) if (n.state === 'chase') n.state = 'patrol';
   message(title, text, 'Weiter', () => { mode = 'foot'; save(); });
 };
 const captured = () => {
-  const freed = S.helper && S.helper.loyal >= 70;
-  S.dayT += .22; S.faceKnown = true; S.alarm = clamp(S.alarm + 20, 0, 100);
-  if (S.helper) S.helper.loyal -= 15;
-  let lost = 0;
-  if (!freed) { lost = Math.floor(S.gold / 2); S.gold -= lost; }
+  const lost = Math.min(10, S.gold); S.gold -= lost; S.alarm = Math.min(S.alarm, 20); grabT = 0;
   sfx.tone(200, 60, 1, 'square', .12);
-  wakeAtLair(freed
-    ? 'Die Wachen haben dich gefasst und in den Kerker geworfen. In der Nacht schließt dein Informant die Zelle auf. Die Wachen kennen jetzt aber dein Gesicht.'
-    : `Die Wachen haben dich gefasst. Nach Stunden im Kerker kannst du fliehen, doch sie haben dir ${lost} Gold abgenommen und kennen jetzt dein Gesicht. Eine Verkleidung hilft.`, 'Gefangen genommen');
+  wakeAtLair('Eine Wache hat dich in ihrer Staubwolke gesehen. Geh außen um den Staub herum. Wird er orange: raus da! Wird er rot: lauf oder ruf deinen Drachen.', 'Erwischt!');
 };
-const nearDragon = p => Math.hypot(p.x - dragon.pos.x, p.z - dragon.pos.z) < 6 + D.size * 4 && Math.abs(p.y - dragon.pos.y) < 30;
+const nearDragon = p => Math.hypot(p.x - dragon.pos.x, p.z - dragon.pos.z) < 8.5 + D.size * 4 && Math.abs(p.y - dragon.pos.y) < 30;
 const mount = () => {
   if (S.wounded > 0) { toast(`Dein Drache ist verletzt (${Math.ceil(S.wounded)} s Ruhe)`); return; }
   const d = dragon;
@@ -224,7 +218,7 @@ const findContext = () => {
   const p = rider.pos;
   if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) return { label: 'Handeln', icon: 'talk', fn: shop };
   if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) return { label: 'Reden', icon: 'talk', fn: spy };
-  const w = nearWard(p); if (w) return { label: 'Sabotieren', icon: 'sab', fn: () => { sab = { w, t: 0 }; log(`Du machst dich an der ${w.name} zu schaffen …`); } };
+  const w = nearWard(p); if (w) return { label: 'Ausschalten', icon: 'shield', fn: () => { sab = { w, t: 0 }; log(`Du machst dich an der ${w.name} zu schaffen …`); } };
   if (dragon.state === 'landed' && nearDragon(p) && !(S.wounded > 0)) return { label: 'Aufsteigen', icon: 'mount', fn: mount };
   if (atLair(p)) return { label: 'Rasten', icon: 'rest', fn: rest };
   return null;
@@ -232,7 +226,7 @@ const findContext = () => {
 const interact = () => { const c = findContext(); if (c) c.fn(); else if (mode === 'fly') toast('Hier kannst du nicht landen'); };
 /* Sabotage am Schutzbann */
 let sab = null;
-const nearWard = p => wards.find(w => !w.dead && !w.t.dead && Math.hypot(p.x - w.x, p.z - w.z) < 6);
+const nearWard = p => wards.find(w => !w.dead && !w.t.dead && Math.min(Math.hypot(p.x - w.x, p.z - w.z), Math.hypot(p.x - w.px, p.z - w.pz)) < 6);
 const wardDown = w => {
   w.dead = true; S.wd = S.wd || {}; S.wd[w.t.id] = true; wardDownLook(w); Story.shatter(w); goal.t = 0;
   burst(w.x, G(w.x, w.z) + 3, w.z, 24, 12, false); sfx.boom(.7, 700, .7);
@@ -476,7 +470,7 @@ const startGame = cont => {
   if (cont) {
     try {
       const o = JSON.parse(localStorage.getItem(SAVE));
-      S = Object.assign(fresh(), o);
+      S = Object.assign(fresh(), o); S.alarm = Math.min(S.alarm, 40); S.faceKnown = false;
       if (!o.v && Object.values(o.tg || {}).some(q => q.dead || q.revealed)) S.les = true;   // älterer Spielstand mit Fortschritt: kein Lehrstück mehr
       dragon.pos.set(o.dpos[0], 0, o.dpos[1]); rider.pos.set(o.rpos[0], 0, o.rpos[1]);
     } catch (e) { S = fresh(); cont = false; }
@@ -607,9 +601,9 @@ const updateCity = dt => {
   }
   const nearCity = Math.hypot(dragon.pos.x - CITY.center[0], dragon.pos.z - CITY.center[1]) < 900;
   if ((mode === 'fly' || dragon.state === 'coming') && nearCity && dragon.pos.y < 260) S.alarm += dt * 1.2 * (wards.some(w => w.kind === 'glocke' && !w.dead && !w.t.dead) ? 2 : .7);
-  else if (dragon.state === 'landed' && cityD(dragon.pos.x, dragon.pos.z) > .15) S.alarm += dt * 3;
+  else if (dragon.state === 'landed' && cityD(dragon.pos.x, dragon.pos.z) > .15) S.alarm += S.alarm < 45 ? dt * .5 : -dt * .3;
   else S.alarm -= dt * (gal ? .9 : .45);
-  S.alarm = clamp(S.alarm, 0, 100);
+  S.alarm = clamp(S.alarm, 0, lessonOn() ? 25 : 100);
   /* Informant */
   if (S.informantAway > 0) S.informantAway -= dt;
   const hp = S.helper;
@@ -633,6 +627,10 @@ const updateCity = dt => {
   S.disguise = Math.max(0, S.disguise - dt); S.roarCd = Math.max(0, S.roarCd - dt);
 };
 
+/* Wie weit Wachen sehen, und ob ein Haus dazwischen steht */
+const sightR = () => (17 + S.alarm * .05) * (sunDir.y < -.05 ? .65 : 1);
+const clearLine = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.6); for (let i = 1; i < n; i++) { const b = boxAt(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n); if (b && b.h > 2.2 && !(b.house && b.house.dead)) return false; } return true; };
+let grabT = 0;
 const updateFoot = dt => {
   const mv0 = readMove(), ix = mv0.x, iz = -mv0.y;
   /* Stick ganz durchgedrückt oder Umschalt: rennen */
@@ -678,37 +676,39 @@ const updateFoot = dt => {
   } else obsP = Math.max(0, obsP - dt);
   /* Sabotage: ein paar Sekunden still an der Anlage arbeiten */
   if (sab) {
-    if (S.hunted || Math.hypot(p.x - sab.w.x, p.z - sab.w.z) > 7 || sab.w.dead) { if (!sab.w.dead) log('Sabotage abgebrochen.'); sab = null; }
+    if (S.hunted || Math.min(Math.hypot(p.x - sab.w.x, p.z - sab.w.z), Math.hypot(p.x - sab.w.px, p.z - sab.w.pz)) > 7 || sab.w.dead) { if (!sab.w.dead) log('Sabotage abgebrochen.'); sab = null; }
     else { sab.t += dt / Math.max(2, 4.5 - (rL() - 1) * .25); if (sab.t >= 1) { const w = sab.w; sab = null; wardDown(w); } }
   }
   /* Verdacht */
-  const night = sunDir.y < -.05 ? .6 : 1;
-  let seen = 0;
+  const calm = lessonOn(); let seen = 0;   // im Lehrstück bleibt es ruhig
   for (const n of npcs) {
     if (n.kind !== 'guard' || n.state === 'flee') continue;
-    const ddx = p.x - n.x, ddz = p.z - n.z, d = Math.hypot(ddx, ddz), rng = (26 + S.alarm * .15) * night;
-    if (d > rng) continue;
+    n.sees = false; const ddx = p.x - n.x, ddz = p.z - n.z, d = Math.hypot(ddx, ddz), rng = sightR();
+    if (d > rng || calm || n.asleep) continue;
     const dot = (ddx * -Math.sin(n.yaw) + ddz * -Math.cos(n.yaw)) / (d || 1);
-    if (dot > .4 || d < 4) seen = Math.max(seen, 1 - d / rng * .6);
+    if ((dot > .4 || d < 3) && clearLine(n.x, n.z, p.x, p.z)) { n.sees = true; seen = Math.max(seen, 1 - d / rng * .6); }
   }
   if (!S.hunted) {
     if (seen > 0) {
-      let f = (lessonOn() ? 9 : 20) * seen * (run ? 1.8 : 1) * (observing ? 2.5 : 1) * (sab ? 3 : 1) * (S.disguise > 0 ? .3 : 1) * (S.faceKnown ? 1.6 : 1) * (1 + S.alarm / 100) * Math.max(.4, 1 - (rL() - 1) * .07);
+      let f = 21 * seen * (run ? 1.3 : 1) * (observing ? 1.3 : 1) * (sab ? 1.4 : 1) * (S.disguise > 0 ? .3 : 1) * (1 + S.alarm / 250) * Math.max(.4, 1 - (rL() - 1) * .07);
       if (cityD(p.x, p.z) < .05) f *= .4;
       S.susp += f * dt;
-    } else S.susp -= dt * 9;
+    } else S.susp -= dt * 16;
     S.susp = clamp(S.susp, 0, 100);
     if (S.susp >= 100) {
-      S.hunted = true; S.huntLost = 0; S.alarm = clamp(S.alarm + 10, 0, 100);
-      for (const n of npcs) if (n.kind === 'guard' && Math.hypot(n.x - p.x, n.z - p.z) < 170) n.state = 'chase';
-      toast('Enttarnt! Lauf!', 2); sfx.tone(800, 400, .6, 'square', .1);
+      S.hunted = true; S.huntLost = 0; S.alarm = clamp(S.alarm + 5, 0, 100);
+      /* nur wer dich gesehen hat, läuft los, höchstens zwei */
+      npcs.filter(n => n.kind === 'guard' && !n.asleep && Math.hypot(n.x - p.x, n.z - p.z) < 45).sort((a, b) => (b.sees - a.sees) || Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, 2).forEach(n => { n.state = 'chase'; });
+      toast('Lauf!', 1.6); sfx.tone(800, 400, .6, 'square', .1);
     }
   } else {
     const ch = npcs.filter(n => n.state === 'chase');
-    const close = ch.some(n => Math.hypot(n.x - p.x, n.z - p.z) < 55);
+    const close = ch.some(n => { const d = Math.hypot(n.x - p.x, n.z - p.z); return d < 9 || d < 32 && clearLine(n.x, n.z, p.x, p.z); });
+    /* festhalten dauert: wer weiterläuft, reißt sich los */
+    grabT = clamp(grabT + (ch.some(n => Math.hypot(n.x - p.x, n.z - p.z) < 1.9) ? dt / 2.4 : -dt * .7), 0, 1); if (grabT >= 1) { captured(); return; }
     S.huntLost = close ? 0 : S.huntLost + dt;
-    if (S.huntLost > 7 || !ch.length) {
-      S.hunted = false; S.susp = 55; for (const n of ch) n.state = 'patrol';
+    if (S.huntLost > 4 || !ch.length) {
+      S.hunted = false; S.susp = 0; grabT = 0; for (const n of ch) n.state = 'patrol';
       log('Du hast die Wachen abgehängt.'); addXP('r', 40);
     }
   }
@@ -909,7 +909,7 @@ const dragonAI = dt => {
     if (d.pos.y < Math.max(H(d.pos.x, d.pos.z), 0) + 1 || crashT > 6) {
       d.state = 'crashed'; burst(d.pos.x, d.pos.y + 2, d.pos.z, 70, 35, true); sfx.boom(1, 400, 2); shake = 1.2;
       setTimeout(() => {
-        S.wounded = 90; S.dhp = D.hp * .25; S.dst = D.st * .5; S.alarm = clamp(S.alarm + 10, 0, 100); S.dayT += .08;
+        S.wounded = 25; S.dhp = D.hp * .4; S.dst = D.st * .5; S.alarm = Math.min(S.alarm, 40);
         wakeAtLair('Dein Drache wurde vom Himmel geholt. Mit letzter Kraft habt ihr euch in den Hort geschleppt. Er braucht Ruhe, bevor er wieder fliegen kann. Im Hort heilt er schneller, Drachenfutter vom Basar hilft sofort.', 'Abgestürzt');
       }, 1800);
     }
@@ -948,8 +948,45 @@ const animateDragon = (dt, firing) => {
   dragonShadow.material.opacity = clamp(.4 - (d.pos.y - gy) / 160, 0, .4) * (sunDir.y > 0 ? 1 : .3);
 };
 
-const coneGeo = new R.CircleGeometry(1, 20, Math.PI / 2 - 1.16, 2.32).rotateX(-Math.PI / 2);
-const coneMat = new R.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: .22, depthWrite: false, side: R.DoubleSide });
+/* Staubwolken vor den Wachen: so weit der Staub reicht, sehen sie dich. Er liegt auf der Straße, folgt dem Gefälle und endet an Hauswänden */
+const dust = (() => {
+  const GN = 7, PN = 44, RAY = 9, HALF = 1.16, max = GN * PN, g = new R.BufferGeometry();
+  const P = new Float32Array(max * 3), K = new Float32Array(max * 4), Z = new Float32Array(max), A = new Float32Array(max * 2), put = (n, a, k) => g.setAttribute(n, new R.BufferAttribute(a, k));
+  put('position', P, 3); put('col', K, 4); put('size', Z, 1); put('ag', A, 2);
+  /* ein Drittel der Wölkchen steht am Rand, damit die Grenze lesbar ist */
+  const seed = []; for (let i = 0; i < max; i++) { const k = i % PN, rim = k % 3 === 0; A[i * 2] = .3; A[i * 2 + 1] = Math.random(); seed.push({ rim, u: rim ? (k / PN * 2 - 1) * .97 : rnd(-.95, .95), r: Math.random(), s: rnd(.8, 1.25), w: rnd(0, 6.28) }); }
+  const m = new R.ShaderMaterial({ uniforms: { scale: smoke.m.uniforms.scale, uNz: WU.uNz }, vertexShader: FVS, fragmentShader: FFS, transparent: true, depthWrite: false });
+  const o = new R.Points(g, m); o.frustumCulled = false; o.renderOrder = 2; o.layers.set(1); o.visible = false; scene.add(o);
+  const TINT = { calm: [.93, .8, .5], sees: [1, .6, .16], hunt: [1, .3, .16] }, slot = Array(GN).fill(null); let turn = 0;
+  const update = (on, dt) => {
+    const p = rider.pos, want = on ? npcs.filter(n => n.kind === 'guard' && !n.asleep && n.state !== 'flee' && Math.abs(n.x - p.x) + Math.abs(n.z - p.z) < 100).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, GN) : [];
+    /* jede Wache behält ihren Platz, neue blenden ein, alte aus */
+    for (const s of slot) if (s) s.on = want.includes(s.n);
+    for (const n of want) if (!slot.some(s => s && s.n === n)) { const i = slot.indexOf(null); if (i >= 0) slot[i] = { n, on: true, a: 0, c: TINT.calm.slice(), ray: Array(RAY).fill(0), yaw: n.yaw }; }
+    o.visible = slot.some(s => s); if (!o.visible) return;
+    const rng = sightR(), day = sunDir.y < -.05 ? .62 : 1, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z; turn++;
+    slot.forEach((s, i) => {
+      if (!s) { for (let k = i * PN; k < (i + 1) * PN; k++) Z[k] = 0; return; }
+      const n = s.n, hunt = n.state === 'chase', tint = hunt ? TINT.hunt : n.sees ? TINT.sees : TINT.calm;
+      s.a += clamp((s.on ? 1 : 0) - s.a, -dt * 3, dt * 2.5); if (s.a <= 0 && !s.on) { slot[i] = null; for (let k = i * PN; k < (i + 1) * PN; k++) Z[k] = 0; return; }
+      for (let c = 0; c < 3; c++) s.c[c] += (tint[c] - s.c[c]) * Math.min(1, dt * 6);
+      /* freie Sicht je Richtung; reihum, damit es nichts kostet */
+      const w = Math.atan2(Math.sin(n.yaw - s.yaw), Math.cos(n.yaw - s.yaw)); s.yaw += w * Math.min(1, dt * 12);
+      if ((turn + i) % 3 === 0 || !s.far) { s.far = s.far || []; for (let q = 0; q < RAY; q++) { const a = s.yaw + (q / (RAY - 1) * 2 - 1) * HALF, dx = -Math.sin(a), dz = -Math.cos(a), top = hunt ? 5 : rng; let r = 1.2; for (; r < top; r += 1.2) { const b = boxAt(n.x + dx * r, n.z + dz * r); if (b && b.h > 2.2 && !(b.house && b.house.dead)) break; } s.far[q] = Math.min(r, top); } }
+      for (let q = 0; q < RAY; q++) s.ray[q] += (s.far[q] - s.ray[q]) * Math.min(1, dt * 7);
+      for (let k = 0; k < PN; k++) {
+        const j = i * PN + k, e = seed[j], f = (e.u + 1) / 2 * (RAY - 1), q0 = Math.floor(f), reach = s.ray[q0] + (s.ray[Math.min(RAY - 1, q0 + 1)] - s.ray[q0]) * (f - q0);
+        const t = e.rim ? .95 + Math.sin(T * .9 + e.w) * .03 : (e.r + T * .07) % 1, a = s.yaw + (e.u + Math.sin(T * .5 + e.w) * .03) * HALF, r = Math.max(.6, reach * (e.rim ? t : Math.sqrt(t) * .94) - .5);
+        const x = n.x - Math.sin(a) * r, z = n.z - Math.cos(a) * r, sz = (e.rim ? 2.7 : 2 + t * 1.6) * e.s, d = Math.hypot(x - cx, z - cz);
+        P[j * 3] = x; P[j * 3 + 1] = G(x, z) + sz * .2 + .12 * Math.sin(T * 1.1 + e.w); P[j * 3 + 2] = z; Z[j] = sz; A[j * 2] = .28 + .1 * Math.sin(T * .7 + e.w);
+        K[j * 4] = s.c[0] * day; K[j * 4 + 1] = s.c[1] * day; K[j * 4 + 2] = s.c[2] * day;
+        K[j * 4 + 3] = s.a * (e.rim ? .62 : .5 * Math.min(1, t * 6, (1 - t) * 5)) * clamp((d - 2) / 4, 0, 1);
+      }
+    });
+    for (const n of ['position', 'col', 'size', 'ag']) g.attributes[n].needsUpdate = true;
+  };
+  return update;
+})();
 /* Belebte Straßen: Bürger, die weit weg sind, laufen in der Nähe weiter. Sie tauchen nur hinter der Kamera oder in der Ferne auf. */
 let crowdI = 0;
 const crowd = () => {
@@ -969,7 +1006,7 @@ const updateNPCs = dt => {
   crowd();
   for (const n of npcs) {
     let sp = n.speed, tx = n.tx, tz = n.tz;
-    if (n.state === 'chase' && foot) { tx = p.x; tz = p.z; sp = 8.6 + S.era * .3; }
+    if (n.state === 'chase' && foot) { tx = p.x; tz = p.z; sp = Math.hypot(n.x - p.x, n.z - p.z) < 1.2 ? 0 : 5.7 + S.era * .2; }
     else if (n.state === 'chase') n.state = 'patrol';
     if (n.state === 'flee') { n.t -= dt; const a = Math.atan2(n.x - dragon.pos.x, n.z - dragon.pos.z); tx = n.x + Math.sin(a) * 10; tz = n.z + Math.cos(a) * 10; sp = 7; if (n.t <= 0) n.state = 'patrol'; }
     // Löschtrupp: hinrennen, dann stehen bleiben und schütten
@@ -980,6 +1017,9 @@ const updateNPCs = dt => {
     }
     // Posten an einer Schutzanlage: stehen und sich umschauen; nach einer Jagd zurück zum Posten
     if (n.post && n.state === 'patrol') { tx = n.post.x; tz = n.post.z; sp = 3; if (Math.hypot(tx - n.x, tz - n.z) < 1) n.state = 'post'; }
+    /* die beiden Posten am ersten Kristall schlafen */
+    { const zz = !!n.post && n.post.t === FIRST && lessonOn(); if (n.asleep !== zz) { n.asleep = zz; n.g.rotation.x = 0; if (zz) { n.state = 'post'; n.x = n.post.x; n.z = n.post.z; } } }
+    if (n.asleep) { n.g.visible = Math.abs(n.x - camera.position.x) + Math.abs(n.z - camera.position.z) < 380; n.g.position.set(n.x, G(n.x, n.z) + .28 + Math.sin(T * 1.6 + n.post.ph) * .03, n.z); n.g.rotation.set(-1.52, n.post.yaw, 0, 'YXZ'); continue; }
     if (n.state === 'post') { tx = n.x; tz = n.z; sp = 0; n.yaw = n.post.yaw + Math.sin(T * .45 + n.post.ph) * 1.3; }
     const dx = tx - n.x, dz = tz - n.z, d = Math.hypot(dx, dz);
     if (n.state === 'douse' && n.atFire) { const ny = n.yaw; n.g.position.set(n.x, G(n.x, n.z), n.z); n.g.rotation.y = ny; if (n.bucket) n.bucket.rotation.x = -.6 + Math.sin(T * 9) * .5; n.g.visible = true; continue; }
@@ -996,21 +1036,11 @@ const updateNPCs = dt => {
       if (n.state !== 'patrol') { tmp2.set(n.x, 0, n.z); collide(tmp2, .4); n.x = tmp2.x; n.z = tmp2.z; }
       n.walk += dt * sp * 2;
     }
-    if (n.state === 'chase' && foot && Math.hypot(p.x - n.x, p.z - n.z) < 1.4) { captured(); return; }
     const near = Math.abs(n.x - camera.position.x) + Math.abs(n.z - camera.position.z) < (n.kind === 'civ' ? 240 : 380);
     n.g.visible = near;
     if (near) { n.g.position.set(n.x, G(n.x, n.z) + Math.abs(Math.sin(n.walk)) * .05 * (sp > 0 ? 1 : 0), n.z); n.g.rotation.y = n.yaw; const a = sp > 0 ? Math.sin(n.walk) * Math.min(.75, .28 + sp * .08) : 0; n.lg[0].rotation.x = a; n.lg[1].rotation.x = -a; n.ar[0].rotation.x = -a * .8; n.ar[1].rotation.x = n.kind === 'guard' ? 0 : a * .8; }
-    /* Sichtkegel der Wachen: zeigt, wo sie dich sehen */
-    if (n.kind === 'guard') {
-      const show = foot && n.state !== 'flee' && Math.abs(n.x - p.x) + Math.abs(n.z - p.z) < 110;
-      if (show && !n.cone) { n.cone = new R.Mesh(coneGeo, coneMat.clone()); n.cone.renderOrder = 2; scene.add(n.cone); }
-      if (n.cone) {
-        n.cone.visible = show;
-        if (show) { const rng = (26 + S.alarm * .15) * (sunDir.y < -.05 ? .6 : 1); n.cone.position.set(n.x, G(n.x, n.z) + .25, n.z); n.cone.rotation.y = n.yaw; n.cone.scale.setScalar(rng);
-          n.cone.material.color.setHex(n.state === 'chase' ? 0xff3020 : S.susp > 60 ? 0xffa020 : 0xfff0a0); }
-      }
-    }
   }
+  dust(foot && !lessonOn(), dt);
 };
 
 /* ---------- Häuser in Brand stecken ---------- */
@@ -1413,15 +1443,17 @@ const updateHUD = (dt, firing) => {
   const dead = targets.filter(t => t.dead).length, known = targets.filter(t => t.revealed || t.dead).length;
   ui.found.textContent = `Stützpunkte: ${known} von ${targets.length} bekannt · ${dead} zerstört`;
   const sv = mode === 'foot' && (S.susp > 1 || S.hunted);
-  ui.susp.classList.toggle('on', sv); bar(ui.suspb, S.hunted ? 1 : S.susp / 100);
-  ui.suspl.textContent = S.hunted ? 'Verfolgt! Häng sie ab' : S.susp > 60 ? 'Die Wachen werden misstrauisch' : 'Verdacht';
+  ui.susp.classList.toggle('on', sv); bar(ui.suspb, S.hunted ? grabT : S.susp / 100);
+  ui.suspl.textContent = S.hunted ? grabT > .05 ? 'Sie halten dich fest!' : 'Lauf!' : 'Eine Wache sieht dich';
   ui.susp.classList.toggle('hot', S.hunted || S.susp > 60);
   /* Hinweise: nur, was man sonst nicht sieht */
   context = findContext();
   let h = hintMsg; hintMsg = '';
   if (!h && mode === 'foot') {
-    if (sab) h = 'Sabotage läuft, bleib unentdeckt';
+    if (sab) h = 'Der Schild geht aus …';
     else if (S.wounded > 0 && nearDragon(rider.pos)) h = `Dein Drache ruht sich aus (${Math.ceil(S.wounded)} s)`;
+    else if (S.hunted) h = grabT > .05 ? 'Reiß dich los: weiterlaufen!' : 'Lauf weg oder ruf deinen Drachen!';
+    else if (S.susp > 8 && npcs.some(n => n.sees)) h = 'Raus aus dem Staub!';
     else if (obsTarget && on('spy')) h = `Du spähst aus: ${obsTarget.revealed ? obsTarget.name : 'verdächtiges Gebäude'}`;
   }
   if (!h && !coarse) h = context ? `<b>E</b> ${context.label}` : mode === 'foot' && obsTarget ? '<b>Q</b> halten: ausspähen' : mode === 'foot' && dragon.state === 'landed' && rider.pos.distanceTo(dragon.pos) > 40 ? '<b>F</b> Drache rufen' : '';
@@ -1431,7 +1463,7 @@ const updateHUD = (dt, firing) => {
   ui.hud.classList.toggle('fly', mode === 'fly'); ui.hud.classList.toggle('hurt', mode !== 'fly' && S.dhp < D.hp * .98);
   updateGoal(dt); if (ui.goalT.textContent !== goal.text) ui.goalT.textContent = goal.text;
   Steps.update(); Tips.update(dt); Marks.update();
-  hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
+  hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'foot' && grabT > .02 ? grabT : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
   drawMini();
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.classList.remove('on'); }
   if (dlgOpen && mode === 'foot') { const w = dlgOpen.who === 'm' ? merchant : dlgOpen.who === 'i' ? informant : null; if (w && Math.hypot(rider.pos.x - w.x, rider.pos.z - w.z) > 9) closeDialog(); }

@@ -2,7 +2,7 @@
 
 Drachen-Strategiespiel im Browser (Three.js) mit fünf Städten: Serapolis, Myrthea, Falkenburg, Lumeria, Kazehama.
 
-Mitten in jeder Stadt liegt ein Drache in Ketten. Jeder Stützpunkt des Ordens hält eine davon: finden (Auge), die Schutzanlage zu Fuß sabotieren (Hand),
+Mitten in jeder Stadt liegt ein Drache in Ketten. Jeder Stützpunkt des Ordens hält eine davon: finden (Auge), den Schild am Kristall zu Fuß ausschalten (Schild),
 abbrennen (Flamme), dann reißt die Kette. Sind alle gesprengt, fliegt er mit dir in die nächste Stadt. Wie du vorgehst, entscheidest du selbst:
 zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder schnell zuschlagen. Jede Stunde, die vergeht, rüstet die Stadt durch die Zeitalter auf
 (Antike → Mittelalter → Dampfzeitalter → Moderne).
@@ -21,7 +21,7 @@ zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder schnell zusc
 | Rechte Maustaste / R | | Feuerball (ab Stufe 3) |
 | Leertaste / C | | steigen / sinken |
 | Umschalt | rennen | Turbo |
-| E | aufsteigen, reden, sabotieren, rasten | landen |
+| E | aufsteigen, reden, Schild ausschalten, rasten | landen |
 | Q (halten) | ausspähen | |
 | G / H / T | | Looping / Rolle / Brüllen (ab Stufe 7) |
 | V | | Ich- oder Außensicht |
@@ -38,7 +38,7 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 - `js/effects.js`: Feuer, Rauch, Laternen, Möwen, Tageszeit
 - `js/controls.js`: Eingabe (Touch, Maus, Tasten, Gamepad), Knöpfe, Einstellungen
 - `js/story.js`: gefangener Drache, Bannketten, Schutzkuppeln, Kamerafahrten (Vorspann, Kette reißt, Befreiung), Lehrstück
-- `js/guide.js`: Zielen und Zielhilfe, Auftrag in drei Zeichen (Auge, Hand, Flamme), Wegmarken, vorgemachte Gesten
+- `js/guide.js`: Zielen und Zielhilfe, Auftrag in drei Zeichen (Auge, Schild, Flamme), Wegmarken, vorgemachte Gesten
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
 - `js/game.js`: Spielregeln, Flug, Kamera, Anzeige, Speicherstand
 - `css/ui.css`: Gestaltung der Oberfläche

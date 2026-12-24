@@ -112,6 +112,10 @@ const freeMouse = () => { if (locked()) { unlockOk = true; document.exitPointerL
 }
 
 /* ---------- Touch ---------- */
+/* Langes Drücken darf auf dem iPhone keinen Text markieren (sonst schiebt der Browser „Suchen“ über das Spiel) */
+document.addEventListener('touchstart', e => { const t = e.target; if (e.cancelable && (t === canvas || t.closest && t.closest('#stick,#look,.tb'))) e.preventDefault(); }, { passive: false });
+document.addEventListener('selectstart', e => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (playing() && s && !s.isCollapsed) s.removeAllRanges(); });
 {
   const st = $('stick'), kn = $('knob'), dot = kn.firstElementChild; let id = null, ox = 0, oy = 0;
   const R0 = 54, DZ = .1;
@@ -168,6 +172,7 @@ const IC = {
   cam: '<path d="M3.5 8h3.5l2-3h6l2 3h3.5v11h-17z"/><circle cx="12" cy="13" r="3.5"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
   heart: '<path d="M12 20S3.500 14.500 3.500 8.800A4.300 4.300 0 0 1 12 7.500a4.300 4.300 0 0 1 8.500 1.300C20.500 14.500 12 20 12 20z"/>',
+  shield: '<path d="M12 3l7.500 2.800v5.400c0 4.600-3.200 7.800-7.500 9.800-4.300-2-7.500-5.200-7.500-9.800V5.800z"/><path d="M4 3.500l16 17"/>',
   hand: '<path d="M7 13V6.500a1.500 1.500 0 0 1 3 0V11M10 10.500V4.800a1.500 1.500 0 0 1 3 0V10.500M13 10.500V5.800a1.500 1.500 0 0 1 3 0V11.500M16 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1c-2.500 0-4-1-5.200-2.800L3.900 14.200a1.450 1.450 0 0 1 2.300-1.700L7 13.500"/>',
   skip: '<path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>'

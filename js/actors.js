@@ -319,7 +319,7 @@ const wards = [];
     /* zwei Wachen stehen an der Anlage und schauen sich um */
     for (let k = 0; k < 2; k++) {
       const n = makeNPC('guard'), a = k * Math.PI + rnd(-.5, .5);
-      n.post = { x: wx + Math.cos(a) * 6, z: wz + Math.sin(a) * 6, yaw: a + Math.PI / 2, ph: rnd(0, 6) };
+      n.post = { t, x: wx + Math.cos(a) * 6, z: wz + Math.sin(a) * 6, yaw: a + Math.PI / 2, ph: rnd(0, 6) };
       n.x = n.post.x; n.z = n.post.z; n.state = 'post'; n.yaw = n.post.yaw;
     }
   });
