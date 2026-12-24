@@ -221,4 +221,14 @@ const CITIES = {
     notes: { command: 'Ohne die Burg Kazehama rüstet die Stadt langsamer auf.', barracks: 'Ohne Kaserne kommen weniger neue Wachen.' }
   }
 };
-const CITY = Object.assign({ id: CITY_ID }, CITIES[CITY_ID]);
+/* Der gefangene Drache liegt mitten in der Stadt; look: Hügel vor der Stadt, auf dem das Abenteuer beginnt (x, z, Höhe);
+   tint: Schuppenfarbe des Gefangenen; first: Lehrstück, nur dieser Stützpunkt ist am Anfang wach */
+const STORY = {
+  istanbul: { prison: [-60, 120], look: [133, -747, 24], tint: 0xb8322a, first: 'galata' },
+  athen: { prison: [60, -60], look: [904, -411, 19], tint: 0x2f7fb8, first: 'lyka' },
+  wien: { prison: [0, 240], look: [433, 750, 28], tint: 0x5a5f6e, first: 'belv' },
+  paris: { prison: [60, -60], look: [-943, -143, 9], tint: 0xd8d4cc, first: 'seine' },
+  tokio: { prison: [60, 120], look: [292, -815, 10], tint: 0x2f9a6a, first: 'ueno' }
+};
+const CITY = Object.assign({ id: CITY_ID }, CITIES[CITY_ID], STORY[CITY_ID]);
+CITY.LM.prison = CITY.prison; CITY.clear.prison = 42; CITY.LM.look = CITY.look; CITY.clear.look = 26;

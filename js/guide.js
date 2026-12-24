@@ -1,4 +1,4 @@
-/* Drache 3D – Orientierung: Zielpunkt und Zielhilfe, Auftrag, Wegmarken im Bild, Einführung */
+/* Drache 3D – Orientierung: Zielpunkt und Zielhilfe, Auftrag in drei Zeichen, Wegmarken im Bild, vorgemachte Gesten */
 
 /* ---------- Zielen ----------
    aim.p ist der Punkt unter der Bildmitte; steht ein Gegner nah genug daran, rastet die Zielhilfe auf ihm ein. */
@@ -19,7 +19,7 @@ const updateAim = dt => {
   /* Zielhilfe */
   lockList.length = 0;
   if (OPT.assist) {
-    for (const q of targets) if (!q.dead) {
+    for (const q of targets) if (!q.dead && awake(q)) {
       if (Math.hypot(q.x - d.pos.x, q.z - d.pos.z) < 190) lockList.push({ o: q, x: q.x, y: q.base + q.d.h * .5, z: q.z, r: q.d.r * .7, name: q.revealed ? q.name : 'Unbekannter Stützpunkt', hp: q.hp / q.max, ward: q.ward && !q.ward.dead, w: 1 });
       for (const g of q.guns) if (!g.dead) lockList.push({ o: g, x: g.x, y: g.y, z: g.z, r: 2, name: ERA_GUN[S.era].name.replace(/n$/, ''), hp: g.hp / 70, w: .55 });
     }
@@ -49,31 +49,66 @@ const updateAim = dt => {
 /* Die Kamera schaut im Flug etwas nach unten auf die Stadt; Geradeausflug bleibt trotzdem waagrecht */
 const VIEW_DOWN = () => S.cam === 'fp' ? (camera.aspect < 1 ? .3 : .2) : (camera.aspect < 1 ? .24 : .19);
 
-/* ---------- Auftrag ---------- */
-const goal = { text: '', x: 0, y: 0, z: 0, on: false, t: 0 };
+/* ---------- Auftrag ----------
+   Drei Schritte je Stützpunkt, überall mit demselben Zeichen: 0 Auge (finden), 1 Hand (Anlage sabotieren), 2 Flamme (abbrennen) */
+const goal = { text: '', x: 0, y: 0, z: 0, on: false, t: 0, step: 0, tg: null, icon: 'eye', mount: false };
+const STEP_IC = ['eye', 'hand', 'fire'];
 const updateGoal = dt => {
-  goal.t -= dt; if (goal.t > 0) return; goal.t = .4;
-  const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot';
-  const set = (text, x, y, z) => { goal.text = text; goal.on = x !== undefined; goal.x = x; goal.y = y; goal.z = z; };
-  if (targets.every(t => t.dead)) { const N = CITY.next && CITIES[CITY.next]; set(N ? `${CITY.name} ist frei. Pause öffnen, um nach ${N.name} zu reisen` : 'Alle Städte sind frei'); return; }
-  const known = targets.filter(t => t.revealed && !t.dead);
-  let t = known.find(q => q.id === S.track);
-  if (!t && known.length) t = known.reduce((a, b) => Math.hypot(a.x - me.x, a.z - me.z) <= Math.hypot(b.x - me.x, b.z - me.z) ? a : b);
-  let gx, gz, gy, text;
-  if (!t) { [gx, gz] = CITY.center; gy = G(gx, gz) + 40; text = foot && cityD(me.x, me.z) < .1 ? 'Flieg zur Stadt und such die Stützpunkte' : 'Such die Stützpunkte: überfliegen oder ausspähen'; }
-  else if (t.ward && !t.ward.dead) { gx = t.ward.x; gz = t.ward.z; gy = G(gx, gz) + 9; text = `Sabotiere zu Fuß: ${t.ward.name}`; if (!foot && Math.hypot(gx - me.x, gz - me.z) < 90) text = `Lande in der Nähe: ${t.ward.name}`; }
-  else { gx = t.x; gz = t.z; gy = t.base + t.d.h + 6; text = `Brenn nieder: ${t.name}`; }
-  /* Weit weg und zu Fuß: erst zum Drachen */
-  if (foot && dragon.state === 'landed' && Math.hypot(gx - me.x, gz - me.z) > 170 && !(S.wounded > 0)) { const p = dragon.pos; set(text, p.x, p.y + 9, p.z); goal.mount = true; }
-  else { set(text, gx, gy, gz); goal.mount = false; }
+  goal.t -= dt; if (goal.t > 0) return; goal.t = .3;
+  const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot', dist = q => Math.hypot(q.x - me.x, q.z - me.z);
+  const set = (text, x, y, z, icon) => { goal.text = text; goal.on = x !== undefined; goal.x = x; goal.y = y; goal.z = z; goal.icon = icon; };
+  goal.mount = false;
+  const open = targets.filter(t => !t.dead && awake(t));
+  if (!open.length) { goal.tg = null; goal.step = 3; const N = CITY.next && CITIES[CITY.next]; set(N ? `${CITY.name} ist frei. Pause öffnen, um nach ${N.name} zu reisen` : 'Alle Städte sind frei'); return; }
+  /* gewähltes Ziel, sonst das nächste; ein angefangenes Ziel bleibt, bis ein anderes deutlich näher liegt */
+  let t = open.find(q => q.id === S.track);
+  if (!t) { const n = open.reduce((a, b) => dist(a) <= dist(b) ? a : b), c = goal.tg; t = c && open.includes(c) && (c.ward && c.ward.dead || dist(n) > dist(c) * .55) ? c : n; }
+  goal.tg = t; goal.step = !t.revealed ? 0 : t.ward && !t.ward.dead ? 1 : 2;
+  let gx = t.x, gz = t.z, gy = t.base + t.d.h + 15, text;
+  if (goal.step === 0) text = 'Folge der Kette zum Stützpunkt';
+  else if (goal.step === 1) { gx = t.ward.x; gz = t.ward.z; gy = G(gx, gz) + (foot ? 9 : 14); text = `${foot ? 'Sabotiere' : 'Lande und sabotiere'}: ${t.ward.name}`; }
+  else { gy = t.base + t.d.h + 6; text = `Brenn nieder: ${t.name}`; }
+  /* Zu Fuß: für weite Wege und fürs Feuer erst zum Drachen */
+  if (foot && dragon.state === 'landed' && !(S.wounded > 0) && (goal.step === 2 || Math.hypot(gx - me.x, gz - me.z) > 170)) { const p = dragon.pos; set(text, p.x, p.y + 5 + 5 * D.size, p.z, 'mount'); goal.mount = true; }
+  else set(text, gx, gy, gz, STEP_IC[goal.step]);
 };
+/* Welcher Knopf bringt mich jetzt weiter? Er leuchtet. */
+const nextButton = () => {
+  if (!playing() || dlgOpen || !goal.on) return '';
+  const c = context, d = Math.hypot(goal.x - (mode === 'fly' ? dragon.pos.x : rider.pos.x), goal.z - (mode === 'fly' ? dragon.pos.z : rider.pos.z));
+  if (mode === 'foot') {
+    if (c && (c.icon === 'sab' || goal.mount && c.icon === 'mount')) return 'act';
+    if (goal.mount && !c && d > 30) return 'call';
+    return goal.step === 0 && obsTarget ? 'spy' : '';
+  }
+  if (goal.step === 1) return d < 75 && c && c.icon === 'land' ? 'act' : '';
+  return goal.step === 2 && aim.lock && aim.lock.o === goal.tg && aim.near && !on('fire') ? 'fire' : '';
+};
+/* Anzeige oben links: drei Zeichen und darunter eine Kette je Stützpunkt */
+const Steps = (() => {
+  const a = $('steps'), b = $('chains'); let st = -1, key = '', nb = '';
+  a.innerHTML = STEP_IC.map(k => `<span class="sp">${svg(k)}</span>`).join('<i></i>');
+  b.innerHTML = linkOf.map(() => '<svg viewBox="0 0 26 14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3H7a4 4 0 0 0 0 8h5"/><path d="M14 3h5a4 4 0 0 1 0 8h-5"/><path class="m" d="M9 7h8"/></svg>').join('');
+  return {
+    update() {
+      if (goal.step !== st) {
+        const was = st; st = goal.step; a.hidden = st > 2;
+        [...a.querySelectorAll('.sp')].forEach((e, i) => { e.classList.toggle('on', i === st); e.classList.toggle('ok', i < st); });
+        if (was >= 0 && st > was && st < 3) { sfx.tone(620, 930, .22, 'triangle', .08); buzz(15); }
+      }
+      const n = linkOf.filter(l => !l.t.dead).length, k = n + '/' + NC;
+      if (k !== key) { key = k; [...b.children].forEach((e, i) => e.classList.toggle('cut', i < NC - n)); b.setAttribute('aria-label', `${NC - n} von ${NC} Ketten gesprengt`); }
+      const x = nextButton(); if (x !== nb) { if (TB[nb]) TB[nb].el.classList.remove('next'); if (TB[x]) TB[x].el.classList.add('next'); nb = x; }
+    }
+  };
+})();
 
 /* ---------- Wegmarken ---------- */
 const Marks = (() => {
   const box = $('marks'), pool = {}, v = new R.Vector3();
-  const get = (id, cls) => pool[id] || (() => { const e = document.createElement('div'); e.className = 'mk ' + cls; e.innerHTML = '<i></i><span></span>'; box.append(e); return pool[id] = { e, i: e.firstChild, s: e.lastChild, t: '', used: 0 }; })();
+  const get = (id, cls) => pool[id] || (() => { const e = document.createElement('div'); e.className = 'mk ' + cls; e.innerHTML = '<i></i><u></u><span></span>'; box.append(e); return pool[id] = { e, i: e.firstChild, u: e.children[1], s: e.lastChild, t: '', ic: '', used: 0 }; })();
   let n = 0;
-  const put = (id, cls, x, y, z, text, edge) => {
+  const put = (id, cls, x, y, z, text, edge, icon) => {
     v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
     const behind = v.z > -1; v.applyMatrix4(camera.projectionMatrix);
     let sx = v.x, sy = v.y; if (behind) { sx = -sx; sy = -Math.abs(sy) - 1; }
@@ -86,6 +121,7 @@ const Marks = (() => {
     m.e.classList.toggle('off', off);
     m.e.style.transform = `translate(${(sx * .5 + .5) * W}px,${(-sy * .5 + .5) * Hh}px)`;
     m.i.style.transform = off ? `rotate(${rot}rad)` : '';
+    if (icon && m.ic !== icon) { m.ic = icon; m.u.innerHTML = svg(icon); }
     if (m.t !== text) { m.t = text; m.s.textContent = text; }
     if (m.e.hidden) m.e.hidden = false;
   };
@@ -97,8 +133,8 @@ const Marks = (() => {
       if (show1) {
         const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot', dist = (x, z) => Math.hypot(x - me.x, z - me.z);
         const m = x => x < 1000 ? Math.round(x / 5) * 5 + ' m' : (x / 1000).toFixed(1) + ' km';
-        if (goal.on && !(aim.lock && mode === 'fly' && dist(goal.x, goal.z) < 60)) { const gd = dist(goal.x, goal.z); if (gd > 9) put('goal', 'goal', goal.x, goal.y, goal.z, goal.mount ? 'Drache' : m(gd), true); }
-        for (const t of targets) if (t.revealed && !t.dead && dist(t.x, t.z) < 700 && !(aim.lock && aim.lock.o === t)) put('t' + t.id, 'foe', t.x, t.base + t.d.h + 6, t.z, dist(t.x, t.z) < 260 ? t.name : '');
+        if (goal.on && !(goal.step === 2 && aim.lock && mode === 'fly' && dist(goal.x, goal.z) < 60)) { const gd = dist(goal.x, goal.z); if (gd > 9) put('goal', 'goal', goal.x, goal.y, goal.z, m(gd), true, goal.icon); }
+        for (const t of targets) if (t.revealed && !t.dead && t !== goal.tg && dist(t.x, t.z) < 700 && !(aim.lock && aim.lock.o === t)) put('t' + t.id, 'foe', t.x, t.base + t.d.h + 6, t.z, dist(t.x, t.z) < 260 ? t.name : '');
         if (foot) {
           if (dist(merchant.x, merchant.z) < 130) put('m', 'npc', merchant.x, G(merchant.x, merchant.z) + 3.6, merchant.z, 'Händler');
           if (S.informantAway <= 0 && dist(informant.x, informant.z) < 130) put('i', 'npc', informant.x, G(informant.x, informant.z) + 3, informant.z, 'Informant');
@@ -113,7 +149,7 @@ const Marks = (() => {
         const px = (v.x * .5 + .5) * innerWidth, py = (-v.y * .5 + .5) * innerHeight;
         const dd = camera.position.distanceTo(aim.p), sz = clamp(L.r * 2.2 / dd / Math.tan(camera.fov * Math.PI / 360) * innerHeight * .5, 34, 150);
         lk.style.transform = `translate(${px}px,${py}px)`; lk.style.setProperty('--s', sz + 'px'); lk.classList.toggle('hot', aim.near); lk.classList.toggle('ward', !!L.ward);
-        lkN.style.opacity = toastT > .4 ? 0 : 1; const nm = L.ward ? L.name + ' · Schutzbann' : L.name; if (lkN.textContent !== nm) lkN.textContent = nm;
+        lkN.style.opacity = toastT > .4 ? 0 : 1; const nm = L.name; if (lkN.textContent !== nm) lkN.textContent = nm;
         lkH.style.transform = `scaleX(${clamp(L.hp === undefined ? 1 : L.hp, 0, 1)})`;
       }
       ui.cross.classList.toggle('on', !!(show1 && mode === 'fly')); ui.cross.classList.toggle('hot', aim.near);
@@ -121,34 +157,31 @@ const Marks = (() => {
   };
 })();
 
-/* ---------- Einführung: ein Schritt nach dem anderen, erledigt wird er durch Tun ---------- */
+/* ---------- Einführung: Gesten vormachen statt beschreiben; erledigt wird jede durch Tun ---------- */
 const Tips = (() => {
-  const KEY = 'drache3d-tips', el = $('tip'), tx = $('tipT');
-  let i = 0, st = null, wait = 2.6;
+  const KEY = 'drache3d-tips2', el = $('coach');
+  let i = 0, st = null, wait = .9;
   try { i = +localStorage.getItem(KEY) || 0; } catch (e) {}
-  const C2 = (a, b) => coarse ? a : b;
+  const cap = (...k) => k.map(x => `<kbd>${x}</kbd>`).join(''), thumb = '<b class="th"></b>', mouse = '<svg class="ms" viewBox="0 0 40 56" fill="none" stroke="currentColor" stroke-width="3"><rect x="4" y="4" width="32" height="48" rx="16"/><path d="M20 14v8" stroke-linecap="round"/></svg>';
+  const mv = coarse ? `<div class="gs mv"><u></u>${thumb}</div>` : `<div class="gs kb"><div>${cap('W')}</div><div>${cap('A', 'S', 'D')}</div></div>`;
+  const lk = coarse ? `<div class="gs lk"><u></u>${thumb}</div>` : `<div class="gs mo">${mouse}</div>`;
   const STEPS = [
-    { m: 'foot', t: C2('Links schieben, um zu laufen. Rechts ziehen, um dich umzusehen.', 'Mit W A S D laufen. Ins Bild klicken und mit der Maus umsehen.'), ini: () => ({ x: rider.pos.x, z: rider.pos.z }), ok: s => Math.hypot(rider.pos.x - s.x, rider.pos.z - s.z) > 3 },
-    { m: 'foot', t: C2('Geh zu deinem Drachen und tippe auf Aufsteigen.', 'Geh zu deinem Drachen und drück E.'), ok: () => mode === 'fly' },
-    { m: 'fly', t: C2('Links nach vorn schieben: Der Drache fliegt. Loslassen: Er schwebt.', 'W halten: Der Drache fliegt. Loslassen: Er schwebt.'), ini: () => ({ d: 0 }), ok: (s, dt) => (s.d += dragon.speed * dt) > 130 },
-    { m: 'fly', t: C2('Rechts ziehen: Er fliegt, wohin du schaust. Hoch schauen heißt steigen.', 'Er fliegt, wohin du schaust. Leertaste steigt, C sinkt.'), ini: () => ({ m: look.moved || 0 }), ok: s => (look.moved || 0) - s.m > 420 },
-    { m: 'fly', t: C2('Halte den Feuerknopf und zieh den Daumen: So zielst du beim Speien.', 'Linke Maustaste oder F: Feuer. Gezielt wird mit der Bildmitte.'), ini: () => ({ f: 0 }), ok: (s, dt) => (s.f += on('fire') ? dt : 0) > 1.2 },
-    { m: 'fly', t: C2('Die goldene Raute zeigt dein Ziel. Zum Landen tippe auf Landen.', 'Die goldene Raute zeigt dein Ziel. Mit E landest du.'), ok: () => mode === 'foot' },
-    { m: 'foot', t: 'Zu Fuß sabotierst du die Schutzanlagen. Bleib aus den gelben Sichtkegeln der Wachen.', ini: () => ({ t: 0 }), ok: (s, dt) => (s.t += dt) > 9 }
+    { m: 'foot', h: mv, l: 'Links schieben: laufen', ini: () => ({ x: rider.pos.x, z: rider.pos.z }), ok: s => Math.hypot(rider.pos.x - s.x, rider.pos.z - s.z) > 2.5 || mode === 'fly' },
+    { m: 'foot', h: lk, l: 'Rechts ziehen: umsehen', ini: () => ({ m: look.moved || 0 }), ok: s => (look.moved || 0) - s.m > 90 || mode === 'fly' },
+    { m: 'fly', h: mv, l: 'Links schieben: fliegen', ini: () => ({ d: 0 }), ok: (s, dt) => (s.d += dragon.speed * dt) > 70 },
+    { m: 'fly', h: lk, l: 'Rechts ziehen: lenken', ini: () => ({ m: look.moved || 0 }), ok: s => (look.moved || 0) - s.m > 160 }
   ];
   const hide = () => { if (!el.hidden) el.hidden = true; };
-  const next = () => { i++; st = null; wait = .7; hide(); try { localStorage.setItem(KEY, i); } catch (e) {} };
-  $('tipX').addEventListener('pointerdown', e => { e.stopPropagation(); i = STEPS.length - 1; next(); });
+  const next = () => { i++; st = null; wait = .5; hide(); try { localStorage.setItem(KEY, i); } catch (e) {} };
   return {
     get active() { return i < STEPS.length; },
     restart() { i = 0; st = null; try { localStorage.removeItem(KEY); } catch (e) {} },
     update(dt) {
-      ROOT.classList.toggle('learn', i < STEPS.length);
+      ROOT.classList.toggle('learn', i < STEPS.length || lessonOn());
       const s = STEPS[i]; if (!s || dlgOpen || !playing()) { hide(); return; }
       if (wait > 0) { wait -= dt; return; }
-      if (s.m !== mode && !(st && s.ok(st, dt))) { hide(); return; }
-      if (!st) { st = s.ini ? s.ini() : {}; tx.textContent = s.t; el.hidden = false; }
-      if (el.hidden && s.m === mode) { tx.textContent = s.t; el.hidden = false; }
+      if (s.m !== mode && !st) { hide(); if (mode === 'fly' && s.m === 'foot') next(); return; }
+      if (!st) { st = s.ini(); el.innerHTML = s.h; el.setAttribute('aria-label', s.l); el.hidden = false; }
       if (s.ok(st, dt)) { buzz(12); next(); }
     }
   };

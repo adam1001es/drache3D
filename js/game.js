@@ -42,12 +42,12 @@ const fresh = () => ({
   city: CITY.id, era: CITY.era, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
-  tg: {}, cam: 'tp', burnt: [], freed: [], wd: {}, upFire: 0, upArmor: 0
+  tg: {}, cam: 'tp', burnt: [], freed: [], wd: {}, upFire: 0, upArmor: 0, les: false
 });
 let S = fresh();
 /* Stützpunkt nach Rolle (Kommandoposten, Kaserne) – in jeder Stadt anders */
 const tgt = tag => targets.find(t => t.d.tag === tag) || { dead: false };
-let mode = 'menu';           /* menu | foot | fly | crash | msg */
+let mode = 'menu';           /* menu | foot | fly | crash | msg | cine (Kamerafahrt, siehe story.js) */
 let paused = false, mapHold = false;   /* die große Karte hält das Spiel an */
 let D = dStats(1);
 const dL = () => lvl(S.dxp, 80), rL = () => lvl(S.rxp, 50);
@@ -55,11 +55,11 @@ const atLair = p => Math.hypot(p.x - LM.lair[0], p.z - LM.lair[1]) < 40;
 
 let leaving = false;
 const save = () => {
-  if (leaving) return;
+  if (leaving || mode === 'cine') return;
   try {
     const o = Object.assign({}, S, { susp: 0, hunted: false });
     o.tg = {}; for (const t of targets) o.tg[t.id] = { hp: t.hp, revealed: t.revealed, weak: t.weak, dead: t.dead };
-    o.dpos = [dragon.pos.x, dragon.pos.z]; o.rpos = [rider.pos.x, rider.pos.z]; o.mode = mode === 'fly' ? 'fly' : 'foot';
+    o.dpos = [dragon.pos.x, dragon.pos.z]; o.rpos = [rider.pos.x, rider.pos.z]; o.mode = mode === 'fly' ? 'fly' : 'foot'; o.v = 3;
     localStorage.setItem(SAVE, JSON.stringify(o));
   } catch (e) {}
 };
@@ -91,9 +91,10 @@ const dialog = (title, text, opts, who) => {
     b.onclick = () => { o.fn(); if (!o.keep) closeDialog(); else dialog(...dlgOpen.args); };
     ui.dlgB.append(b);
   }
-  const c = document.createElement('button'); c.textContent = 'Schließen'; c.className = 'ghost'; c.onclick = closeDialog; ui.dlgB.append(c);
+  if (who === 'frei') ui.dlgB.lastChild.className = 'ghost';
+  else { const c = document.createElement('button'); c.textContent = 'Schließen'; c.className = 'ghost'; c.onclick = closeDialog; ui.dlgB.append(c); }
   if (!dlgOpen) { releaseAll(); freeMouse(); }
-  show(ui.dlg, 1); dlgOpen = { who, args: [title, text, opts, who] };
+  ui.dlg.classList.toggle('low', who === 'frei'); show(ui.dlg, 1); dlgOpen = { who, args: [title, text, opts, who] };
 };
 const closeDialog = () => { show(ui.dlg, 0); dlgOpen = null; };
 const message = (title, text, btn, fn) => {
@@ -120,16 +121,20 @@ const reveal = (t, weak, how) => {
   if (t.dead) return;
   const nw = !t.revealed || (weak && !t.weak);
   t.revealed = true; if (weak) t.weak = true;
-  if (nw) { log(`${how}: ${t.name}${weak ? ` – Schwachstelle: ${t.d.weak}` : ''}${t.ward && !t.ward.dead ? ` · geschützt durch ${t.ward.name}` : ''}`); toast(weak ? `Schwachstelle entdeckt` : `Entdeckt: ${t.name}`, 1.8); }
+  if (nw) { log(`${how}: ${t.name}${weak ? ` – Schwachstelle: ${t.d.weak}` : ''}${t.ward && !t.ward.dead ? ` · geschützt durch ${t.ward.name}` : ''}`); if (weak) toast('Schwachstelle entdeckt', 1.8); sfx.tone(520, 780, .25, 'triangle', .07); buzz(15); goal.t = 0; }
 };
 const hurtDragon = dmg => {
   if (MO()) MO().flash(ui.bhp);
-  if (mode !== 'fly') return;
-  S.dhp -= dmg * (1 - D.armor); shake = Math.max(shake, .5); hurtFlash = .4;
+  if (mode !== 'fly' || T < safeT) return;
+  S.dhp -= dmg * (1 - D.armor) * (lessonOn() ? .35 : 1); if (lessonOn()) S.dhp = Math.max(S.dhp, D.hp * .15);   // im Lehrstück wird niemand abgeschossen
+  shake = Math.max(shake, .5); hurtFlash = .4;
   sfx.boom(.5, 900, .35);
   if (S.dhp <= 0) crash();
 };
 let shake = 0, hurtFlash = 0;
+/* Nach einem Sieg schweigen die Geschütze kurz und nichts trifft; so gehört der Moment der Kette */
+let safeT = 0;
+const breather = s => { safeT = T + s; stunT = Math.max(stunT, s); dragon.net = 0; dragon.netHits = 0; for (const q of shots.splice(0)) scene.remove(q.m); };
 /* Der Baby-Drache wird erwachsen (Modellwechsel in gfx.js) */
 const grownUp = () => {
   if (S.grown || mode === 'menu') return;
@@ -153,6 +158,7 @@ const wakeAtLair = (text, title) => {
   const [x, z] = LM.lair;
   dragon.pos.set(x + 6, G(x + 6, z), z); dragon.state = 'landed'; dragon.yaw = 0; dragon.pitch = dragon.roll = 0;
   rider.pos.set(x + 1, G(x + 1, z + 7), z + 7);
+  if (lessonOn()) { camYaw = placeAtHill(); for (const o of [rider, dragon]) o.pos.y = G(o.pos.x, o.pos.z); }
   mode = 'msg'; S.hunted = false; S.susp = 0; closeDialog();
   for (const n of npcs) if (n.state === 'chase') n.state = 'patrol';
   message(title, text, 'Weiter', () => { mode = 'foot'; save(); });
@@ -228,11 +234,10 @@ const interact = () => { const c = findContext(); if (c) c.fn(); else if (mode =
 let sab = null;
 const nearWard = p => wards.find(w => !w.dead && !w.t.dead && Math.hypot(p.x - w.x, p.z - w.z) < 6);
 const wardDown = w => {
-  w.dead = true; S.wd = S.wd || {}; S.wd[w.t.id] = true; wardDownLook(w);
-  burst(w.x, G(w.x, w.z) + 3, w.z, 40, 14, true); sfx.boom(.7, 700, .7);
+  w.dead = true; S.wd = S.wd || {}; S.wd[w.t.id] = true; wardDownLook(w); Story.shatter(w); goal.t = 0;
+  burst(w.x, G(w.x, w.z) + 3, w.z, 24, 12, false); sfx.boom(.7, 700, .7);
   S.gold += 30; addXP('r', 35); S.alarm = clamp(S.alarm + 6, 0, 100);
   if (!w.t.revealed) reveal(w.t, false, 'Bei der Sabotage erfahren');
-  toast(`${w.name} sabotiert! +30 Gold`, 2.4);
   log(`${w.name} zerstört: ${w.t.name} ist jetzt verwundbar.${w.kind === 'glocke' ? ' Die Stadt wird nicht mehr so schnell gewarnt.' : w.kind === 'netz' ? ' Keine Netze mehr von dort.' : ' Die schwere Harpune schweigt.'}`);
   save();
 };
@@ -305,8 +310,8 @@ const damageTarget = (t, dmg) => {
   if (t.dead) return;
   if (!t.revealed) reveal(t, false, 'Im Kampf entdeckt');
   const warded = t.ward && !t.ward.dead;
-  if (warded && T - (t.wardMsg || -99) > 9) { t.wardMsg = T; toast(`Schutzbann! ${t.ward.name} schützt ${t.name}`, 2.2); log(`Dein Feuer prallt an ${t.name} ab. Sabotiere zuerst zu Fuß die ${t.ward.name} daneben.`); }
-  t.hp -= dmg * (t.weak ? 3 : 1) * (warded ? .1 : 1); t.burn = 2.5; S.alarm = clamp(S.alarm + dmg * .08, 0, 100);
+  if (warded) return;   // die Kuppel hält alles ab
+  t.hp -= dmg * (t.weak ? 3 : 1) * (lessonOn() ? 1.5 : 1); t.burn = 2.5; S.alarm = clamp(S.alarm + dmg * .08, 0, 100);
   if (t.hp <= 0) destroyTarget(t);
 };
 const destroyTarget = t => {
@@ -315,11 +320,13 @@ const destroyTarget = t => {
   burnTarget(t); burst(t.x, t.base + t.d.h * .6, t.z, 90, 45, true); sfx.boom(1, 600, 2); shake = 1;
   S.gold += 60; addXP('d', 150); S.alarm = clamp(S.alarm + 25, 0, 100);
   if (mode === 'foot') heroCheer(); else S.cheer = true;
-  toast(`${t.name} zerstört!`, 2.5); log(`${t.name} zerstört. +60 Gold.`);
+  log(`${t.name} zerstört. +60 Gold.`);
   if (CITY.chain && t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead)) log(CITY.notes.chain);
   if (t.d.tag === 'command') log(CITY.notes.command);
   if (t.d.tag === 'barracks') log(CITY.notes.barracks);
-  if (!S.won && targets.every(x => x.dead)) { S.won = true; if (!S.freed.includes(CITY.id)) S.freed.push(CITY.id); save(); setTimeout(winDialog, 2500); }
+  const opens = !S.les; S.les = true; goal.t = 0; breather(4); if (opens) { S.dhp = D.hp; S.alarm = Math.min(S.alarm, 30); }
+  if (!S.won && targets.every(x => x.dead)) { S.won = true; if (!S.freed.includes(CITY.id)) S.freed.push(CITY.id); save(); setTimeout(() => { if (mode === 'foot' || mode === 'fly') Story.finale(); else { Story.sync(); setTimeout(winDialog, 3000); } }, 1500); }
+  else Story.chainCut(t, opens);
   save();
 };
 const killGun = g => {
@@ -370,8 +377,16 @@ const mapBase = (() => {
   x.putImageData(img, 0, 0); return c;
 })();
 const w2m = (wx, wz, s) => [(wx / MAPW + .5) * s, (wz / MAPW + .5) * s];
+const WING2D = new Path2D('M2.5 13c3-5.5 7-6 9.5-1 2.5-5 6.5-4.5 9.5 1M12 12v7');
 const drawMarkers = (cx, s, toPx, big) => {
   const dot = (p, r, f, st) => { cx.beginPath(); cx.arc(p[0], p[1], r, 0, 7); cx.fillStyle = f; cx.fill(); if (st) { cx.strokeStyle = st; cx.lineWidth = 2; cx.stroke(); } };
+  /* Ketten vom Gefangenen zu den Stützpunkten */
+  if (linkOf.some(l => l.alive)) {
+    const c0 = toPx(prison.x, prison.z); cx.lineWidth = 2.5 * s; cx.strokeStyle = '#b98cff'; cx.setLineDash([5 * s, 3 * s]);
+    for (const l of linkOf) if (l.alive && awake(l.t)) { const q = toPx(l.t.x, l.t.z); cx.beginPath(); cx.moveTo(...c0); cx.lineTo(...q); cx.stroke(); if (!l.t.revealed) dot(q, 6 * s, '#3a2a5e', '#b98cff'); }
+    cx.setLineDash([]); dot(c0, 9 * s, '#2c2440', '#b98cff');
+    cx.save(); cx.translate(c0[0], c0[1]); cx.scale(.72 * s, .72 * s); cx.strokeStyle = '#fff'; cx.lineWidth = 2.4; cx.lineCap = 'round'; cx.translate(-12, -11); cx.stroke(WING2D); cx.restore();
+  }
   dot(toPx(...LM.lair), 6 * s, '#6b4a2e', '#f2c14e');
   dot(toPx(merchant.x, merchant.z), 5 * s, '#3fae6a', '#fff');
   if (S.informantAway <= 0) dot(toPx(informant.x, informant.z), 5 * s, '#5a7fd6', '#fff');
@@ -402,10 +417,10 @@ const toggleMap = () => {
   for (const [t, wx, wz] of [...CITY.labels, ['Drachenhort', LM.lair[0], LM.lair[1] - 60]]) { const p = w2m(wx, wz, W); x.fillText(t, p[0], p[1]); }
   drawMarkers(x, 1.8, (wx, wz) => w2m(wx, wz, W), true);
   const known = targets.filter(t => t.revealed || t.dead);
-  ui.tlist.innerHTML = `<p>Ziel: Zerstöre die ${targets.length} Stützpunkte des Drachenjäger-Ordens. ${targets.length - known.length} sind noch unbekannt.</p>` +
+  ui.tlist.innerHTML = `<p>Jeder Stützpunkt hält eine Kette des Drachen.</p>` +
     targets.map(t => t.revealed || t.dead
       ? `<div class="ti ${t.dead ? 'dead' : 'sel'}${S.track === t.id ? ' cur' : ''}" data-t="${t.dead ? '' : t.id}"><b>${t.name}</b><span>${t.dead ? 'Zerstört' : `${t.d.role} · ${Math.ceil(t.hp / t.max * 100)} %`}</span>${t.weak && !t.dead ? `<em>Schwachstelle: ${t.d.weak} (dreifacher Schaden)</em>` : ''}${t.ward && !t.dead ? `<em>Schutzbann: ${t.ward.name} – ${t.ward.dead ? 'sabotiert' : 'aktiv, zu Fuß sabotieren'}</em>` : ''}</div>`
-      : `<div class="ti unk"><b>Unbekannter Stützpunkt</b><span>Erkunde die Stadt, frag den Informanten oder flieg drüber.</span></div>`).join('') +
+      : `<div class="ti unk"><b>Unbekannter Stützpunkt</b><span>Folge der violetten Kette.</span></div>`).join('') +
     `<p class="legend">Grün: Händler · Blau: Informant · Braun: Drachenhort · Gold umrandet: Schwachstelle bekannt · Violett: Schutzbann</p>`;
 };
 
@@ -436,7 +451,7 @@ const syncNPCs = () => {
 /* Reise in die nächste Stadt: Spielstand mitnehmen, Seite mit der neuen Stadt neu aufbauen */
 const travelTo = id => {
   const C = CITIES[id], keep = ['dxp', 'rxp', 'gold', 'hero', 'cam', 'camV2', 'freed', 'day'];
-  const o = fresh(); for (const k of keep) o[k] = S[k];
+  const o = fresh(); for (const k of keep) o[k] = S[k]; o.les = true; o.v = 3;
   Object.assign(o, { city: id, era: C.era, arrive: true, mode: 'foot', dhp: 1e9, dst: 1e9, dfire: 1e9 });
   o.dpos = [C.LM.lair[0] + 6, C.LM.lair[1]]; o.rpos = [C.LM.lair[0] + 1, C.LM.lair[1] + 7];
   leaving = true;
@@ -445,12 +460,15 @@ const travelTo = id => {
 };
 const winDialog = () => {
   const N = CITY.next && CITIES[CITY.next];
-  dialog(`${CITY.name} ist befreit!`, CITY.won, [
+  dialog('Frei!', N ? '' : CITY.won, [
     ...(N ? [{ label: `Weiter nach ${N.name}`, fn: () => travelTo(CITY.next) }] : []),
-    { label: N ? `In ${CITY.name} bleiben` : 'Weiterspielen', fn: () => {} }
-  ], 'Drachenhort');
+    { label: N ? 'Hier bleiben' : 'Weiterspielen', fn: () => {} }
+  ], 'frei');
 };
+/* played: in dieser Sitzung läuft schon ein Spiel; Weiterspielen kehrt dorthin zurück, ein neues lädt die Stadt frisch */
+let played = false;
 const startGame = cont => {
+  if (cont && played) { mode = dragon.state === 'ridden' ? 'fly' : 'foot'; show(ui.menu, 0); show(ui.hud, 1); return; }
   sfx.init();
   // Handy/Tablet: Vollbild, wo der Browser es erlaubt (Android; auf dem iPhone über „Zum Home-Bildschirm“)
   if (coarse && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
@@ -459,23 +477,25 @@ const startGame = cont => {
     try {
       const o = JSON.parse(localStorage.getItem(SAVE));
       S = Object.assign(fresh(), o);
+      if (!o.v && Object.values(o.tg || {}).some(q => q.dead || q.revealed)) S.les = true;   // älterer Spielstand mit Fortschritt: kein Lehrstück mehr
       dragon.pos.set(o.dpos[0], 0, o.dpos[1]); rider.pos.set(o.rpos[0], 0, o.rpos[1]);
     } catch (e) { S = fresh(); cont = false; }
   }
-  if (!cont && CITY.id !== 'istanbul' && !new URLSearchParams(location.search).get('stadt')) {
+  if (!cont && (played || CITY.id !== 'istanbul' && !new URLSearchParams(location.search).get('stadt'))) {
     leaving = true;
     try { localStorage.removeItem(SAVE); sessionStorage.setItem('drache3d-new', newHero); } catch (e) {}
     location.href = location.pathname; return;
   }
   if (!cont) {
     S = fresh(); S.hero = newHero; try { localStorage.removeItem(SAVE); } catch (e) {}
-    const [x, z] = LM.lair; dragon.pos.set(x + 6, 0, z); rider.pos.set(x + 1, 0, z + 7);
   }
+  /* Neues Spiel und Ankunft beginnen auf dem Hügel vor der Stadt mit dem Vorspann */
+  const opening = !cont || S.arrive, face = opening ? placeAtHill() : 0;
   D = dStats(dL()); S.dhp = Math.min(S.dhp, D.hp); S.dst = Math.min(S.dst, D.st); S.dfire = Math.min(S.dfire, D.fire);
   dragon.pos.y = G(dragon.pos.x, dragon.pos.z); rider.pos.y = G(rider.pos.x, rider.pos.z);
-  dragon.state = 'landed'; dragon.yaw = -2.4; dragon.pitch = dragon.roll = 0; rider.g.visible = true;
-  applyTargets(); applyHouses(); syncNPCs();
-  mode = 'foot'; camYaw = dragon.yaw + .8; camPitch = .22; look.idle = 9; goal.t = 0;
+  dragon.state = 'landed'; if (!opening) dragon.yaw = -2.4; dragon.pitch = dragon.roll = 0; rider.g.visible = true;
+  applyTargets(); applyHouses(); syncNPCs(); Story.sync();
+  mode = 'foot'; camYaw = opening ? face : dragon.yaw + .8; camPitch = .22; look.idle = 9; goal.t = 0; played = true;
   show(ui.menu, 0); show(ui.hud, 1);
   ui.log.innerHTML = '';
   if (!cont || S.arrive) {
@@ -483,10 +503,19 @@ const startGame = cont => {
     log('Jeder Stützpunkt hat einen Schutzbann (Netz, Harpune oder Glocke). Sabotiere ihn zu Fuß, sonst prallt dein Feuer ab.');
     if (!cont) log('Dein Drache ist noch jung und sein Feuer schwach.');
     else log('Dein Drache hat die lange Reise geschafft und landet am neuen Hort.');
-    toast(`${CITY.name} · ${ERAS[S.era]}`, 3); S.arrive = false; save();
+    S.arrive = false; save();
+    const mate = S.freed[S.freed.length - 1]; if (mate && mate !== CITY.id && STORY[mate]) { friend.w = new Wyrm(STORY[mate].tint, 1.5); friend.w.load(); }
+    Story.intro(() => { toast(CITY.name, 2.4); if (MO()) MO().hudIntro(); });
   } else log('Willkommen zurück im Drachenhort.');
 };
-ui.bCont.onclick = () => startGame(true);
+/* Der Vorspann braucht den großen Drachen; dauert das Laden zu lange, geht es ohne ihn los */
+const captiveReady = () => Promise.race([captive.load(), new Promise(r => setTimeout(r, 9000))]);
+ui.bCont.onclick = () => {
+  let ar = false; try { ar = !!JSON.parse(localStorage.getItem(SAVE)).arrive; } catch (e) {}
+  if (!ar || captive.ready) { startGame(true); return; }
+  const t = ui.bCont.textContent; ui.bCont.textContent = 'Lädt …'; ui.bCont.disabled = true;
+  captiveReady().then(() => { ui.bCont.textContent = t; ui.bCont.disabled = false; startGame(true); });
+};
 /* Neues Spiel: erst Heldin oder Held wählen */
 let newHero = 'f';
 const menuRow = ui.bNew.parentElement, heroRow = document.createElement('div');
@@ -499,7 +528,7 @@ heroRow.onclick = e => {
   newHero = h;
   // Figur erst starten, wenn ihr 3D-Modell geladen ist
   const btn = e.target, txt = btn.textContent; btn.textContent = 'Lädt …'; heroRow.style.pointerEvents = 'none';
-  loadHero(h).then(() => {
+  Promise.all([loadHero(h), captiveReady()]).then(() => {
     btn.textContent = txt; heroRow.style.pointerEvents = ''; heroRow.hidden = true; menuRow.hidden = false;
     startGame(false);
   });
@@ -517,9 +546,9 @@ heroRow.onclick = e => {
   const tick = setInterval(() => { st.textContent = `3D-Modelle werden geladen … ${Math.round(modelsReady(need) * 100)} %`; }, 200);
   Promise.all(jobs).then(() => {
     clearInterval(tick); st.remove(); btns.forEach(b => { b.disabled = false; });
-    loadHero(hero === 'f' ? 'm' : 'f'); loadRig('dragonAdult'); loadRide('dragonAdult');
+    captive.load(); loadHero(hero === 'f' ? 'm' : 'f'); loadRide('dragonAdult');
     let nh = null; try { nh = sessionStorage.getItem('drache3d-new'); sessionStorage.removeItem('drache3d-new'); } catch (e) {}
-    if (nh) { newHero = nh; loadHero(nh).then(() => startGame(false)); }
+    if (nh) { newHero = nh; Promise.all([loadHero(nh), captiveReady()]).then(() => startGame(false)); }
   });
 })();
 ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
@@ -664,7 +693,7 @@ const updateFoot = dt => {
   }
   if (!S.hunted) {
     if (seen > 0) {
-      let f = 20 * seen * (run ? 1.8 : 1) * (observing ? 2.5 : 1) * (sab ? 3 : 1) * (S.disguise > 0 ? .3 : 1) * (S.faceKnown ? 1.6 : 1) * (1 + S.alarm / 100) * Math.max(.4, 1 - (rL() - 1) * .07);
+      let f = (lessonOn() ? 9 : 20) * seen * (run ? 1.8 : 1) * (observing ? 2.5 : 1) * (sab ? 3 : 1) * (S.disguise > 0 ? .3 : 1) * (S.faceKnown ? 1.6 : 1) * (1 + S.alarm / 100) * Math.max(.4, 1 - (rL() - 1) * .07);
       if (cityD(p.x, p.z) < .05) f *= .4;
       S.susp += f * dt;
     } else S.susp -= dt * 9;
@@ -777,6 +806,7 @@ const updateFly = dt => {
   }
   if (d.hover > .05 && !d.landing) d.pos.y += Math.sin(T * 2.6) * .9 * d.hover * dt;
   addXP('d', dt * .4);
+  Story.repel(d);
   /* Boden & Gebäude: über Dächer gleitet er hinweg, nur harte Stöße tun weh */
   bumpT -= dt;
   const g = H(d.pos.x, d.pos.z);
@@ -822,12 +852,12 @@ const updateFly = dt => {
     for (let i = 0; i < n; i++) {
       const s = D.fireSpd * 1.5 + rnd(0, 25) + along;
       const vx = fdir.x * s + rnd(-7, 7), vy = fdir.y * s + rnd(-7, 7), vz = fdir.z * s + rnd(-7, 7), o = rnd(0, .04);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fp ? 1.1 : .82), (fp ? 2.2 : 2.6) * D.size, rnd(15, 24) * D.size * (fp ? 1.3 : 1), fp ? F0b : F0, F1, 1, { drag: .45, rise: 6, dmg: i < 11 ? 1 : 0 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fp ? 1.1 : .82), (fp ? 2.2 : 2.6) * D.size, rnd(15, 24) * D.size * (fp ? 1.3 : 1), fp ? F0b : F0, F1, 1, { drag: .45, rise: 6, dmg: i < 11 && Math.random() < dt * 30 ? 1 : 0 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
   /* Ziele vom Drachen aus entdecken */
-  for (const t of targets) if (!t.revealed && !t.dead && Math.hypot(t.x - d.pos.x, t.z - d.pos.z) < 160) reveal(t, false, 'Aus der Luft entdeckt');
+  for (const t of targets) if (!t.revealed && !t.dead && awake(t) && Math.hypot(t.x - d.pos.x, t.z - d.pos.z) < 160) reveal(t, false, 'Aus der Luft entdeckt');
   return firing;
 };
 let hintMsg = '';
@@ -907,7 +937,7 @@ const animateDragon = (dt, firing) => {
   d.head.rotation.x = flying ? -d.pitch * .3 + (firing ? -.12 : 0) : Math.sin(T * .7) * .08 - .1;
   d.head.rotation.y = flying ? 0 : Math.sin(T * .4) * .3;
   for (const l of d.legs) l.position.y = flying ? -.85 : -1.25;
-  seated.visible = mode === 'fly' && S.cam === 'tp' || d.state === 'falling';
+  seated.visible = mode === 'fly' && S.cam === 'tp' || d.state === 'falling' || mode === 'cine' && d.state === 'ridden';
   if (d.seat && heroSeated) seated.position.copy(d.seat).multiplyScalar(d.size);
   else if (d.eye) seated.position.set(d.eye.x * d.size, d.eye.y * d.size - 1.05, d.eye.z * d.size); else seated.position.set(0, 1.12 * d.size, .2 * d.size);
   heroSeat(seated.visible);
@@ -923,7 +953,7 @@ const coneMat = new R.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, op
 /* Belebte Straßen: Bürger, die weit weg sind, laufen in der Nähe weiter. Sie tauchen nur hinter der Kamera oder in der Ferne auf. */
 let crowdI = 0;
 const crowd = () => {
-  const c = mode === 'foot' ? rider.pos : dragon.pos; if (mode !== 'foot' && c.y - G(c.x, c.z) > 120) return;
+  const c = mode === 'foot' ? rider.pos : dragon.pos; if (mode !== 'foot' && c.y - G(c.x, c.z) > 120 || cityD(c.x, c.z) < .05) return;
   for (let k = 0; k < 6; k++) {
     const n = npcs[crowdI++ % npcs.length]; if (n.kind !== 'civ' || n.state !== 'patrol' || Math.hypot(n.x - c.x, n.z - c.z) < 150) continue;
     const vx = -Math.sin(camYaw), vz = -Math.cos(camYaw);
@@ -1154,9 +1184,10 @@ const netGeo = new R.IcosahedronGeometry(1, 1), netMat = new R.MeshBasicMaterial
 const netWrap = new R.Mesh(new R.IcosahedronGeometry(1, 2), new R.MeshBasicMaterial({ color: 0x3a2a18, wireframe: true, transparent: true, opacity: .8 }));
 netWrap.visible = false; netWrap.layers.set(1); scene.add(netWrap);
 const netDragon = () => {
+  if (T < safeT) return;
   const d = dragon; d.net = 4.5; d.netHits = (d.netHits || 0) + 1; d.netHitT = 14;
   shake = Math.max(shake, .6); sfx.tone(300, 120, .5, 'sawtooth', .1);
-  if (d.netHits >= 3) { d.netHits = 0; toast('Die Netze reißen deinen Drachen zu Boden!', 3); log('Zu viele Netze: Dein Drache stürzt ab. Sabotiere die Drachennetze vorher zu Fuß.'); crash(); return; }
+  if (d.netHits >= 3 && !lessonOn()) { d.netHits = 0; toast('Die Netze reißen deinen Drachen zu Boden!', 3); log('Zu viele Netze: Dein Drache stürzt ab. Sabotiere die Drachennetze vorher zu Fuß.'); crash(); return; }
   toast(`Im Netz! (${d.netHits}/3) – Raus aus der Stadt!`, 2);
 };
 const balloons = [], balloonMat = mat(0x4a2f66, { emissive: 0x14081e }), stripeMat = mat(0xc8191a);
@@ -1178,7 +1209,7 @@ const updateDefense = (dt, flying) => {
   if (netWrap.visible) { netWrap.position.copy(dp); netWrap.position.y += 2 * D.size; netWrap.scale.setScalar(5 * D.size); netWrap.rotation.y += dt; }
   // Harpunen-Ballisten am Boden
   for (const w of wards) {
-    if (w.dead || w.t.dead || w.kind !== 'harpune' || !flying || stunT > 0) continue;
+    if (w.dead || w.t.dead || w.kind !== 'harpune' || !flying || stunT > 0 || !awake(w.t)) continue;
     const gy = G(w.x, w.z) + 4, dd = Math.hypot(dp.x - w.x, dp.y - gy, dp.z - w.z);
     if (dd < HARPOON.range) { w.cd -= dt; if (w.cd <= 0) { fireGun({ x: w.x, y: gy, z: w.z, t: w.t }, HARPOON); w.cd = HARPOON.cd * rnd(.8, 1.2); } }
   }
@@ -1204,6 +1235,7 @@ const updateCombat = (dt, firing) => {
     for (const t of targets) {
       if (t.dead) continue;
       const dx = pt.x - t.x, dz = pt.z - t.z;
+      if (dx * dx + dz * dz < 3600) { const sh = inShield(t, pt.x, pt.y, pt.z); if (sh) { if (!t.revealed) reveal(t, false, 'Im Kampf entdeckt'); Story.bounce(sh, pt); pt.dmg = 0; pt.l = Math.min(pt.l, .1); break; } }
       if (dx * dx + dz * dz < t.d.r * t.d.r && pt.y > t.base - 3 && pt.y < t.base + t.d.h + 4) { damageTarget(t, D.fireDmg); pt.dmg = 0; pt.l = Math.min(pt.l, .15); break; }
       for (const g of t.guns) if (!g.dead && (pt.x - g.x) ** 2 + (pt.y - g.y) ** 2 + (pt.z - g.z) ** 2 < 12) { g.hp -= D.fireDmg * 2; pt.dmg = 0; if (g.hp <= 0) killGun(g); break; }
       if (!pt.dmg) break;
@@ -1235,7 +1267,7 @@ const updateCombat = (dt, firing) => {
       if (Math.random() < .7) fire.emit(t.x + rnd(-t.d.r, t.d.r) * .5, t.base + rnd(2, t.d.h), t.z + rnd(-t.d.r, t.d.r) * .5, 0, rnd(4, 9), 0, rnd(.5, 1), 3, 8, F0, F1, .9, { rise: 6 });
       if (Math.random() < .4) smoke.emit(t.x, t.base + t.d.h, t.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 22, SM0, SM1, .5, { rise: 2, fin: .1 });
     }
-    for (const g of t.guns) {
+    if (awake(t)) for (const g of t.guns) {
       if (g.dead) continue;
       const dx = dp.x - g.x, dy = dp.y - g.y, dz = dp.z - g.z, d = Math.hypot(dx, dy, dz);
       if (flyingAtCity && d < E.range * 1.3) { const a = g.m.userData.aim; g.m.rotation.y = Math.atan2(-dx, -dz); a.rotation.x = Math.atan2(dy, Math.hypot(dx, dz)); }
@@ -1267,7 +1299,7 @@ const updateCombat = (dt, firing) => {
     const q = b.m.position;
     for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, F0, F1, 1);
     let hit = q.y < G(q.x, q.z) + 1 || b.life <= 0;
-    for (const t of targets) if (!t.dead && Math.hypot(q.x - t.x, q.z - t.z) < t.d.r && q.y < t.base + t.d.h + 2) hit = true;
+    for (const t of targets) if (!t.dead) { const sh = inShield(t, q.x, q.y, q.z); if (sh) { hit = true; sh.last = -9; Story.bounce(sh, q); } else if (Math.hypot(q.x - t.x, q.z - t.z) < t.d.r && q.y < t.base + t.d.h + 2) hit = true; }
     for (const s of ships) if (!s.dead && Math.hypot(q.x - s.x, q.z - s.z) < 9 && q.y < 20) hit = true;
     if (hit) { explode(q, 22, 45 + dL() * 4); scene.remove(b.m); balls.splice(i, 1); }
   }
@@ -1301,7 +1333,8 @@ const camClear = (dist, pad, st) => {
 const updateCamera = dt => {
   const d = dragon;
   fpHands.visible = false; reins[0].visible = reins[1].visible = false;
-  if (mode === 'foot' || (mode === 'msg' && d.state !== 'menu')) {
+  if (mode === 'cine') { rideView(false); Cine.camera(dt); }
+  else if (mode === 'foot' || (mode === 'msg' && d.state !== 'menu')) {
     rideView(false);
     /* Schulterkamera: steht nie in einer Wand, rückt in engen Gassen näher heran */
     const p = rider.pos, cp = Math.cos(camPitch), sd = .45;
@@ -1358,7 +1391,7 @@ const updateCamera = dt => {
   const fpView = (mode === 'fly' || d.state === 'menu') && S.cam === 'fp' && d.state !== 'menu';
   if (fpView) fov = camera.aspect < 1 ? 80 : 68;
   else if (camera.aspect < 1.5) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.5 / camera.aspect) * 180 / Math.PI);
-  if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  if (mode !== 'cine' && Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360);
   fire.m.uniforms.scale.value = smoke.m.uniforms.scale.value = lanterns.m.uniforms.scale.value = sc;
   stars.position.copy(camera.position); sky.position.copy(camera.position); cullFields(camera.position, camera.position.y - G(camera.position.x, camera.position.z) > 35 ? .7 : 1);
@@ -1391,13 +1424,13 @@ const updateHUD = (dt, firing) => {
     else if (S.wounded > 0 && nearDragon(rider.pos)) h = `Dein Drache ruht sich aus (${Math.ceil(S.wounded)} s)`;
     else if (obsTarget && on('spy')) h = `Du spähst aus: ${obsTarget.revealed ? obsTarget.name : 'verdächtiges Gebäude'}`;
   }
-  if (!h && !coarse && !Tips.active) h = context ? `<b>E</b> ${context.label}` : mode === 'foot' && obsTarget ? '<b>Q</b> halten: ausspähen' : mode === 'foot' && dragon.state === 'landed' && rider.pos.distanceTo(dragon.pos) > 40 ? '<b>F</b> Drache rufen' : '';
+  if (!h && !coarse) h = context ? `<b>E</b> ${context.label}` : mode === 'foot' && obsTarget ? '<b>Q</b> halten: ausspähen' : mode === 'foot' && dragon.state === 'landed' && rider.pos.distanceTo(dragon.pos) > 40 ? '<b>F</b> Drache rufen' : '';
   if (ui.hint._h !== h) { ui.hint._h = h; ui.hint.innerHTML = h; }
   ui.prog.classList.toggle('on', mode === 'foot' && (!!sab || (!coarse && obsP > 0))); bar(ui.progb, sab ? sab.t : obsP);
   /* Drachenwerte im Flug oder wenn er angeschlagen ist, Gold zu Fuß */
   ui.hud.classList.toggle('fly', mode === 'fly'); ui.hud.classList.toggle('hurt', mode !== 'fly' && S.dhp < D.hp * .98);
   updateGoal(dt); if (ui.goalT.textContent !== goal.text) ui.goalT.textContent = goal.text;
-  Tips.update(dt); Marks.update();
+  Steps.update(); Tips.update(dt); Marks.update();
   hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
   drawMini();
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) ui.toast.classList.remove('on'); }
@@ -1415,6 +1448,8 @@ const step = dt => {
   if (mode === 'fly') firing = updateFly(dt);
   else if (mode === 'foot') updateFoot(dt);
   if (mode !== 'fly') { sfx.set(sfx.fireG, 0); dragonAI(dt); }
+  if (mode === 'cine' && rider.g.visible) riderPose(dt, 0);
+  Cine.update(dt); Story.update(dt);
   animateDragon(dt, firing);
   updateNPCs(dt);
   updateCombat(dt, firing);
@@ -1430,7 +1465,7 @@ const frame = now => {
   requestAnimationFrame(frame);
   const ms = now - last, dt = Math.min(ms / 1000, .05); last = now; dyn.frame(ms);
   if (!paused && !mapHold) step(dt);
-  renderFrame(mode === 'fly' || mode === 'crash' || dragon.state === 'menu' ? dragon.pos : rider.pos, lastNight);
+  renderFrame(mode === 'cine' ? Cine.focus : mode === 'fly' || mode === 'crash' || dragon.state === 'menu' ? dragon.pos : rider.pos, lastNight);
 };
 
 /* Startbild: Ritt über die Stadt bei Sonnenuntergang */

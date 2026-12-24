@@ -438,7 +438,7 @@ const rockMat = patch(new R.MeshStandardMaterial({ color: C(0x9d9384), roughness
   const N = coarse ? 160 : 260, rk = new R.InstancedMesh(rockGeo, rockMat, N), o = new R.Object3D(); let k = 0, t = 0;
   while (k < N && t++ < 20000) {
     const x = srand() * 3000 - 1500, z = srand() * 3000 - 1500, h = H(x, z);
-    if (h < 9 || cityD(x, z) > .02 || Math.hypot(x - LM.lair[0], z - LM.lair[1]) < 60) continue;
+    if (h < 9 || cityD(x, z) > .02 || Math.hypot(x - LM.lair[0], z - LM.lair[1]) < 60 || inKeep(x, z, 1.3)) continue;
     o.position.set(x, h - .4, z); const s = 1 + srand() * 3; o.scale.set(s * (1 + srand() * .6), s * (.6 + srand() * .5), s); o.rotation.set(srand() * .5, srand() * 6, srand() * .5); o.updateMatrix(); rk.setMatrixAt(k++, o.matrix); aoSpot(x, z, s * 1.6);
   }
   rk.count = k; rk.castShadow = rk.receiveShadow = true; rk.frustumCulled = false; scene.add(rk);

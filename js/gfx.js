@@ -50,6 +50,8 @@ const updateEnv = force => {
 
 /* ---------- Nachbearbeitung: Leuchten, Farbstimmung, Vignette ---------- */
 const composer = new R.EffectComposer(renderer);
+/* mit stencilBuffer legt three 24-Bit-Tiefe an (ohne nur 16 Bit): sonst flimmern Flächen, die in der Ferne dicht übereinander liegen */
+composer.renderTarget1.stencilBuffer = composer.renderTarget2.stencilBuffer = true;
 /* Szene mit 4-facher Kantenglättung und feinen Farbstufen zeichnen (ruhige Kanten, keine Streifen im Himmel).
    Vorher wird geprüft, ob das Gerät das kann; sonst bleibt es beim einfachen Bildspeicher. */
 const canMSAA = (() => {
@@ -66,7 +68,7 @@ const canMSAA = (() => {
   renderer.state.reset && renderer.state.reset();
   return ok;
 })();
-const plainRT = composer.renderTarget2, fineRT = canMSAA ? new R.WebGLMultisampleRenderTarget(8, 8, { minFilter: R.LinearFilter, magFilter: R.LinearFilter, format: R.RGBAFormat, type: R.HalfFloatType }) : null;
+const plainRT = composer.renderTarget2, fineRT = canMSAA ? new R.WebGLMultisampleRenderTarget(8, 8, { minFilter: R.LinearFilter, magFilter: R.LinearFilter, format: R.RGBAFormat, type: R.HalfFloatType, stencilBuffer: true }) : null;
 /* Die Szene landet immer in renderTarget2 (gerade Zahl von Tauschvorgängen je Bild) */
 const useFine = on => { composer.renderTarget2 = composer.readBuffer = on && fineRT ? fineRT : plainRT; };
 composer.addPass(new R.RenderPass(scene, camera));

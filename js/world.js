@@ -26,7 +26,7 @@ const bosX = z => 470 + 70 * Math.sin(z * .0028 + .6);
 const hornZ = x => -20 - (380 - x) * .13 + 25 * Math.sin(x * .006);
 const hornW = x => 38 + 42 * clamp((x + 900) / 1250, 0, 1);
 const waterDist = (x, z) => CITY.waterDist(x, z);
-const BUMPS = CITY.bumps;
+const BUMPS = CITY.bumps.concat([[CITY.look[0], CITY.look[1], 62, CITY.look[2]]]);
 const H0 = (x, z) => {
   const dw = waterDist(x, z);
   if (dw > 18) return -5 - Math.min((dw - 18) * .06, 15);
@@ -40,9 +40,12 @@ const H0 = (x, z) => {
 };
 /* Am Drachenhort ist der Boden eben, damit Plattform und Füße sauber aufliegen */
 const LAIR_XZ = CITY.LM.lair, LAIR_H = H0(LAIR_XZ[0], LAIR_XZ[1]);
+/* Ebene Plätze: Hort, Kettenplatz des gefangenen Drachen, Aussichtshügel [x, z, Höhe, Rand außen, Übergang] */
+const FLATS = [[LAIR_XZ[0], LAIR_XZ[1], LAIR_H, 85, 40], [CITY.prison[0], CITY.prison[1], H0(CITY.prison[0], CITY.prison[1]), 72, 28], [CITY.look[0], CITY.look[1], H0(CITY.look[0], CITY.look[1]) - 1, 34, 22]];
 const H = (x, z) => {
-  const h = H0(x, z), d = Math.hypot(x - LAIR_XZ[0], z - LAIR_XZ[1]);
-  return d > 85 ? h : h + (LAIR_H - h) * sstep(clamp((85 - d) / 40, 0, 1));
+  let h = H0(x, z);
+  for (const f of FLATS) { const dx = x - f[0], dz = z - f[1], q = dx * dx + dz * dz; if (q < f[3] * f[3]) h += (f[2] - h) * sstep(clamp((f[3] - Math.sqrt(q)) / f[4], 0, 1)); }
+  return h;
 };
 const G = (x, z) => Math.max(H(x, z), 0);
 const cityD = (x, z) => {
@@ -205,7 +208,7 @@ const aoTex = new R.CanvasTexture(aoCv); aoTex.anisotropy = 4; WU.uAO.value = ao
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), h = p.getY(i), cd = h >= 2.6 ? cityD(x, z) : 0, wood = noise(x * .008, z * .008);
     tk[i * 4] = clamp(cd * 2.2, 0, 1);                                                              // Stadt
-    tk[i * 4 + 1] = h > 4 && cd < .03 && nr.getY(i) > .93 && wood <= .1 && Math.hypot(x - LAIR_XZ[0], z - LAIR_XZ[1]) > 95 ? 1 : 0;   // Felder
+    tk[i * 4 + 1] = h > 4 && cd < .03 && nr.getY(i) > .93 && wood <= .1 && Math.hypot(x - LAIR_XZ[0], z - LAIR_XZ[1]) > 95 && Math.hypot(x - CITY.look[0], z - CITY.look[1]) > 170 ? 1 : 0;   // Felder
     tk[i * 4 + 2] = clamp(wood * 1.6 + .35, 0, 1);                                                  // Waldboden
     tk[i * 4 + 3] = clamp((.93 - nr.getY(i)) * 6, 0, 1);                                            // Fels am Hang
   }

@@ -20,7 +20,7 @@
   <div class="card">
     <h1>Drache 3D</h1>
     <div class="sub" id="msub">Serapolis · Die erste Stadt</div>
-    <p>Der Orden der Drachenjäger hält die letzten Drachen gefangen. Du und dein junger Drache seid allein. Schleich dich in die Stadt, schalte die Schutzanlagen aus und brenn die Stützpunkte nieder, bevor sie weiter aufrüsten.</p>
+    <p>Mitten in der Stadt liegt ein Drache in Ketten. Befreie ihn.</p>
     <div class="row"><button id="bCont" hidden>Weiterspielen</button><button id="bNew">Neues Spiel</button><button class="bopt ghost">Einstellungen</button></div>
     <p class="small">Dein Fortschritt wird in diesem Browser gespeichert.</p>
   </div>
@@ -40,11 +40,11 @@
     <div class="st sta"><span data-ic="turbo"></span><div class="bar"><i id="bst"></i></div></div>
     <div class="st fi"><span data-ic="fire"></span><div class="bar"><i id="bfi"></i></div></div>
     <div class="st al" id="rp"><span data-ic="bell"></span><div class="bar"><i id="alarmb"></i></div></div>
-    <div id="goalc"><span id="goalT"></span></div>
+    <div id="goalc"><div id="steps" aria-hidden="true"></div><div id="chains" role="img"></div><span id="goalT" class="vh" role="status"></span></div>
     <div id="goldh"></div>
   </div>
   <div id="susp"><span id="suspl">Verdacht</span><div class="bar"><i id="suspb"></i></div></div>
-  <div id="tip" hidden><span id="tipT"></span><div id="tipX" role="button" aria-label="Einführung überspringen"></div></div>
+  <div id="coach" role="img" hidden></div>
   <div id="toast"></div>
   <div class="bar" id="prog"><i id="progb"></i></div>
   <div id="hint"></div>
@@ -53,6 +53,8 @@
   <!-- Werte für das Pausenfenster -->
   <div hidden><span id="dl"></span><span id="rl"></span><span id="gold"></span><span id="city"></span><span id="clock"></span><span id="eran"></span><span id="found"></span><i id="bxp"></i><i id="rxp"></i><i id="erab"></i><div id="log"></div></div>
 </div>
+<div id="cine" hidden role="button" aria-label="Überspringen"><span data-ic="skip"></span></div>
+<div id="fade"></div>
 <div id="dlg" hidden><h3 id="dlgT"></h3><p id="dlgX"></p><div id="dlgB"></div></div>
 <div id="bigmap" hidden><canvas id="bigc" width="900" height="900"></canvas><div id="tlist"></div><button id="mapX" class="ghost">Schließen</button></div>
 <div id="msg" class="screen" hidden><div class="card"><h2 id="msgT"></h2><p id="msgX"></p><button id="msgB">Weiter</button></div></div>
@@ -76,6 +78,7 @@
 <script src="js/gfx.js"></script>
 <script src="lib/gsap.min.js"></script>
 <script src="js/controls.js"></script>
+<script src="js/story.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/game.js"></script>
 <script src="js/motion.js"></script>

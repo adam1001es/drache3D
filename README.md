@@ -2,8 +2,9 @@
 
 Drachen-Strategiespiel im Browser (Three.js) mit fünf Städten: Serapolis, Myrthea, Falkenburg, Lumeria, Kazehama.
 
-Der Orden der Drachenjäger hat die Städte der Welt befestigt. Du und dein junger Drache greift seine Stützpunkte an. Wie, entscheidest du selbst:
-zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder direkt angreifen. Jede Stunde, die vergeht, rüstet die Stadt durch die Zeitalter auf
+Mitten in jeder Stadt liegt ein Drache in Ketten. Jeder Stützpunkt des Ordens hält eine davon: finden (Auge), die Schutzanlage zu Fuß sabotieren (Hand),
+abbrennen (Flamme), dann reißt die Kette. Sind alle gesprengt, fliegt er mit dir in die nächste Stadt. Wie du vorgehst, entscheidest du selbst:
+zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder schnell zuschlagen. Jede Stunde, die vergeht, rüstet die Stadt durch die Zeitalter auf
 (Antike → Mittelalter → Dampfzeitalter → Moderne).
 
 ## Starten
@@ -36,7 +37,8 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 - `js/town.js`: Häuserblöcke, Fassaden, Dächer, Bäume, Straßenleben, Stadtmauer, Drachenhort
 - `js/effects.js`: Feuer, Rauch, Laternen, Möwen, Tageszeit
 - `js/controls.js`: Eingabe (Touch, Maus, Tasten, Gamepad), Knöpfe, Einstellungen
-- `js/guide.js`: Zielen und Zielhilfe, Auftrag, Wegmarken, Einführung
+- `js/story.js`: gefangener Drache, Bannketten, Schutzkuppeln, Kamerafahrten (Vorspann, Kette reißt, Befreiung), Lehrstück
+- `js/guide.js`: Zielen und Zielhilfe, Auftrag in drei Zeichen (Auge, Hand, Flamme), Wegmarken, vorgemachte Gesten
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
 - `js/game.js`: Spielregeln, Flug, Kamera, Anzeige, Speicherstand
 - `css/ui.css`: Gestaltung der Oberfläche
