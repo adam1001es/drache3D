@@ -12,11 +12,12 @@ sunL.castShadow = true;
   const c = sunL.shadow.camera; c.left = -170; c.right = 170; c.top = 170; c.bottom = -170; c.near = 10; c.far = 1400;
   c.layers.enable(1); sunL.shadow.bias = -.0004; sunL.shadow.normalBias = .5;
 }
+const L1T = new R.Layers(); L1T.set(1);
 for (const o of [water, sky, stars, lanterns.o, dragonShadow]) { o.castShadow = false; o.receiveShadow = false; }
 dragon.g.traverse(c => { c.castShadow = true; });
 fpHands.traverse(c => { c.castShadow = false; });
 for (const t of targets) t.g.traverse(c => { c.castShadow = c.receiveShadow = true; });
-scene.traverse(c => { if (c.isMesh && c.parent === scene && c.material && c.material.map === TEX.stone) c.castShadow = c.receiveShadow = true; });
+for (const c of scene.children) if (c.isGroup && !c.layers.test(L1T)) c.traverse(q => { if (q.isMesh) q.castShadow = q.receiveShadow = true; });
 const shadowFocus = new R.Vector3();
 const updateShadow = focus => {
   if (!renderer.shadowMap.enabled) return;
@@ -40,20 +41,39 @@ let envRT = null;
 const updateEnv = force => {
   if (!force && envSun.distanceTo(sunDir) < .015) return;
   envSun.copy(sunDir);
-  scene.remove(sky); envScene.add(sky);
+  scene.remove(sky); envScene.add(sky); sky.material.uniforms.haze.value = 0;
   const rt = pmrem.fromScene(envScene, 0, 1, 20000);
-  envScene.remove(sky); scene.add(sky);
+  envScene.remove(sky); scene.add(sky); sky.material.uniforms.haze.value = 1;
   if (envRT) envRT.dispose();
   envRT = rt; scene.environment = rt.texture;
 };
 
 /* ---------- Nachbearbeitung: Leuchten, Farbstimmung, Vignette ---------- */
 const composer = new R.EffectComposer(renderer);
+/* Szene mit 4-facher Kantenglättung und feinen Farbstufen zeichnen (ruhige Kanten, keine Streifen im Himmel).
+   Vorher wird geprüft, ob das Gerät das kann; sonst bleibt es beim einfachen Bildspeicher. */
+const canMSAA = (() => {
+  const gl = renderer.getContext(); if (!renderer.capabilities.isWebGL2) return false;
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return false;
+  let ok = false;
+  try {
+    while (gl.getError()) { /* alte Fehler verwerfen */ }
+    const rb = gl.createRenderbuffer(), fb = gl.createFramebuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA16F, 8, 8);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && !gl.getError();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb);
+  } catch (e) {}
+  renderer.state.reset && renderer.state.reset();
+  return ok;
+})();
+const plainRT = composer.renderTarget2, fineRT = canMSAA ? new R.WebGLMultisampleRenderTarget(8, 8, { minFilter: R.LinearFilter, magFilter: R.LinearFilter, format: R.RGBAFormat, type: R.HalfFloatType }) : null;
+/* Die Szene landet immer in renderTarget2 (gerade Zahl von Tauschvorgängen je Bild) */
+const useFine = on => { composer.renderTarget2 = composer.readBuffer = on && fineRT ? fineRT : plainRT; };
 composer.addPass(new R.RenderPass(scene, camera));
 const bloom = new R.UnrealBloomPass(new R.Vector2(innerWidth / 2, innerHeight / 2), .45, .5, .93);
 composer.addPass(bloom);
 const grade = new R.ShaderPass({
-  uniforms: { tDiffuse: { value: null }, vig: { value: .38 }, sat: { value: 1.12 }, con: { value: 1.05 }, night: { value: 0 }, gold: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, vig: { value: .24 }, sat: { value: 1.1 }, con: { value: 1.06 }, night: { value: 0 }, gold: { value: 1 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `uniform sampler2D tDiffuse;uniform float vig,sat,con,night,gold;varying vec2 vUv;
     vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
@@ -61,7 +81,9 @@ const grade = new R.ShaderPass({
       vec3 c=texture2D(tDiffuse,vUv).rgb;
       float l=dot(c,vec3(.2126,.7152,.0722));
       c=mix(vec3(l),c,sat);
-      c*=mix(vec3(1.),mix(vec3(1.08,.99,.93),vec3(.86,.94,1.15),night),gold);
+      c*=mix(vec3(1.),mix(vec3(1.03,1.,.965),vec3(.86,.94,1.15),night),gold);
+      /* überstrahlte Stellen (Feuer, Sonne) laufen weich nach Weiß aus statt in grelles Gelb zu kippen */
+      float m=max(c.r,max(c.g,c.b));if(m>1.)c=mix(c/m,vec3(1.,.97,.88),clamp((m-1.)*.22,0.,.9));
       c=srgb(max(c,0.));
       c=(c-.5)*con+.5;
       float d=distance(vUv,vec2(.5));
@@ -76,22 +98,33 @@ composer.addPass(fxaa);
 const fxaaSize = () => { const pr = renderer.getPixelRatio(); fxaa.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr)); };
 fxaaSize();
 
+/* Auflösung passt sich an: ruckelt es, wird das Bild etwas gröber gerechnet, bei Luft nach oben wieder feiner.
+   Bringt gröber nichts (z. B. Stromsparmodus mit 30 Bildern), bleibt die Schärfe erhalten. */
+const dyn = {
+  pr: 1, lo: 1, hi: 1, t: 0, n: 0, sum: 0, wait: 3, before: 0, fails: 0, good: 0,
+  set(v) { this.pr = Math.min(devicePixelRatio, v); renderer.setPixelRatio(this.pr); composer._pixelRatio = this.pr; composer.setSize(innerWidth, innerHeight); fxaaSize(); },
+  reset(q) { const [s, lo, hi] = (coarse ? [[1.1, 1.1, 1.1], [1.7, 1.15, 2.1], [2.1, 1.4, 2.6]] : [[1, 1, 1], [1.5, 1, 1.5], [2, 1, 2]])[q]; this.lo = lo; this.hi = hi; this.fails = this.before = this.good = this.n = this.sum = this.t = 0; this.wait = 3; this.start = s; this.set(s); },
+  frame(ms) {
+    if (ms > 200 || this.lo === this.hi || this.fails > 1) return;
+    this.t += ms / 1000; if (this.wait > 0) { this.wait -= ms / 1000; this.t = 0; return; }
+    this.n++; this.sum += ms; if (this.t < 1.5) return;
+    const a = this.sum / this.n; this.n = this.sum = this.t = 0;
+    if (this.before && a > this.before * .94) { this.fails++; if (this.fails > 1) { this.set(this.start); return; } }
+    this.before = 0;
+    if (a > 21 && this.pr > this.lo + .01) { this.before = a; this.good = 0; this.wait = .6; this.set(Math.max(this.lo, this.pr * (a > 32 ? .8 : .88))); }
+    else if (a < 17.4 && this.pr < Math.min(this.hi, devicePixelRatio) - .01) { if (++this.good > 5) { this.good = -20; this.wait = .6; this.set(Math.min(this.hi, this.pr * 1.1)); } }
+  }
+};
 const applyQuality = q => {
   quality = q;
   try { localStorage.setItem('drache3d-gfx', q); } catch (e) {}
-  const pr = [1, coarse ? 1.25 : 1.5, coarse ? 1.6 : 2][q];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, pr));
-  composer.setPixelRatio && composer.setPixelRatio(Math.min(devicePixelRatio, pr));
-  composer.setSize(innerWidth, innerHeight); fxaaSize();
+  useFine(q >= 1); dyn.reset(q);
   const on = q >= 1;
   if (renderer.shadowMap.enabled !== on) { renderer.shadowMap.enabled = on; scene.traverse(c => { if (c.material) [].concat(c.material).forEach(m => { m.needsUpdate = true; }); }); }
   const ms = q === 2 ? 2048 : 1024;
   if (sunL.shadow.mapSize.x !== ms) { sunL.shadow.mapSize.set(ms, ms); if (sunL.shadow.map) { sunL.shadow.map.dispose(); sunL.shadow.map = null; } }
   bloom.enabled = on; bloom.strength = q === 2 ? .5 : .4;
-  for (const el of document.querySelectorAll('.gfx')) el.textContent = `Grafik: ${QUALITY[q]}`;
 };
-const cycleQuality = () => applyQuality((quality + 1) % 3);
-for (const el of document.querySelectorAll('.gfx')) el.onclick = cycleQuality;
 addEventListener('resize', () => { composer.setSize(innerWidth, innerHeight); fxaaSize(); });
 
 const renderFrame = (focus, night) => {
@@ -390,7 +423,8 @@ const poseModel = (dt, fly, glide, firing, walk = 0, aim = 0) => {
   const ds = m.aimSign || 1;
   turn(m.neck, P, fly * .55 + (1 - fly) * breathe + (firing ? .12 : 0) + ds * aim * .75);
   turn(m.head, P, -fly * .45 - (firing ? .2 : 0) + (1 - fly) * Math.sin(T * .6) * .08 + ds * aim * .45);
-  turn(m.head, Y, (1 - fly) * Math.sin(T * .35) * .3);
+  const ay = (d.aimY || 0) * fly * (mode === 'fly' ? 1 : 0);
+  turn(m.neck, Y, ay * .55); turn(m.head, Y, (1 - fly) * Math.sin(T * .35) * .3 + ay * .4);
   for (const l of m.legs) turn(l, P, fly * 1.0);
   m.tail.forEach((t, i) => { turn(t, Y, Math.sin(T * 2 - i * .7) * (fly ? .07 : .12)); turn(t, P, fly * -.06); });
   return true;
@@ -524,5 +558,7 @@ dragon.body.traverse(c => { if (c.isMesh && !c.userData.model) c.visible = false
 rider.g.children.forEach(c => { if (c !== rider.fez) c.visible = false; });
 seated.children.forEach(c => { c.visible = false; });
 fpHands.visible = false;
+/* Wasserspiegelung ist teuer: am Handy nur jedes zweite Bild neu, die Wellen verdecken das */
+if (coarse) { const f = water.onBeforeRender; let n = 0; water.onBeforeRender = function (r, s, c) { if (n++ % 2 === 0) f.call(this, r, s, c); }; }
 applyQuality(quality);
 updateEnv(true);

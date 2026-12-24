@@ -135,7 +135,7 @@ const CITIES = {
     ],
     ships() { const zD = x => -560 + x * .5 + 45 * Math.sin(x * .004); return [s => [s, zD(s) + 20], s => [-s, zD(-s) - 25], s => [s * .7, zD(s * .7)]]; },
     gulls: [-600, 900, -800, -200],
-    house: { pal: [0xf3e3b5, 0xeed79c, 0xf4ecd8, 0xe8d3a8, 0xdcc49a, 0xf1dcae, 0xe6e0d0], roofs: [0x8a3a2a, 0x7a3426, 0x4f8a72, 0x9a4a32], hMul: 1.35, roofK: 1.5, over: 1.05 },
+    house: { pal: [0xf3e3b5, 0xeed79c, 0xf4ecd8, 0xe8d3a8, 0xdcc49a, 0xf1dcae, 0xe6e0d0], roofs: [0x8a4030, 0x7a3a2a, 0x94503a, 0x86402c, 0x9a5638, 0x7e4232, 0x5c7a6a], hMul: 1.35, roofK: 1.5, over: 1.05 },
     labels: [['Grauer Strom', 600, -320], ['Innere Stadt', -60, 200], ['Kahlhöhe', -640, -760], ['Auenpark', 520, -120], ['Tannenwald', -1150, 250], ['Sommerschloss', -700, 600]],
     shop: 'Händler am Krautmarkt',
     intro: ['In einer Weinstube wartet ein Informant, am Krautmarkt ein Händler.', 'Falkenburg ist eine Festungsstadt mit dicken Mauern und prächtigen Schlössern.'],

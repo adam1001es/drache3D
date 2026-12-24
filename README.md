@@ -1,6 +1,6 @@
 # Drache 3D
 
-Prototyp eines Drachen-Strategiespiels im Browser (Three.js). Erste Stadt: **Istanbul**.
+Drachen-Strategiespiel im Browser (Three.js) mit fünf Städten: Serapolis, Myrthea, Falkenburg, Lumeria, Kazehama.
 
 Der Orden der Drachenjäger hat die Städte der Welt befestigt. Du und dein junger Drache greift seine Stützpunkte an. Wie, entscheidest du selbst:
 zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder direkt angreifen. Jede Stunde, die vergeht, rüstet die Stadt durch die Zeitalter auf
@@ -10,26 +10,37 @@ zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder direkt angre
 `index.html` über einen lokalen Webserver öffnen, z. B. `python3 -m http.server`, dann http://localhost:8000.
 
 ## Steuerung
-| Taste | Zu Fuß | Im Flug |
-|---|---|---|
-| W A S D | laufen | steigen, sinken, lenken |
-| Shift | rennen | Turbo |
-| Maus ziehen | Kamera drehen | umsehen |
-| E | aufsteigen, reden, rasten | landen |
-| Q (halten) | Gebäude ausspähen | |
-| F | Drachen rufen | |
-| Leertaste | | Feuer |
-| R / T | | Feuerball (ab Stufe 3) / Brüllen (ab Stufe 7) |
-| V | | Ich- oder Außenperspektive |
-| M | Karte | Karte |
+Überall gilt: links bewegen, rechts schauen und zielen. Der Drache fliegt dorthin, wohin die Bildmitte zeigt; loslassen heißt schweben.
 
-Auf dem Handy: links ziehen zum Bewegen, rechts ziehen zum Umsehen, Knöpfe für die Aktionen.
+| Eingabe | Zu Fuß | Im Flug |
+|---|---|---|
+| W A S D | laufen | fliegen, bremsen, seitwärts |
+| Maus (ins Bild klicken) | umsehen | umsehen, Flugrichtung, zielen |
+| Linke Maustaste / F | F: Drachen rufen | Feuer |
+| Rechte Maustaste / R | | Feuerball (ab Stufe 3) |
+| Leertaste / C | | steigen / sinken |
+| Umschalt | rennen | Turbo |
+| E | aufsteigen, reden, sabotieren, rasten | landen |
+| Q (halten) | ausspähen | |
+| G / H / T | | Looping / Rolle / Brüllen (ab Stufe 7) |
+| V | | Ich- oder Außensicht |
+| M / P | Karte / Pause | Karte / Pause |
+
+Handy: links schieben zum Bewegen (ganz durchdrücken: rennen), rechts ziehen zum Umsehen. Feuerknopf halten und ziehen: speien und zielen.
+Gamepad: linker Stick bewegt, rechter Stick schaut, RT Feuer, LT Turbo, RB Feuerball, A Aktion/steigen, B sinken und landen, X ausspähen/brüllen, Y Sicht.
+Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den Einstellungen.
 
 ## Aufbau
-- `js/world.js`: Gelände, Wasser, Himmel, Tageszeit, Stadt und Wahrzeichen
+- `js/cities.js`: die fünf Städte (Geografie, Stützpunkte, Baustil)
+- `js/world.js`: Gelände, Wasser, Himmel, gemeinsame Materialien, Wahrzeichen
+- `js/town.js`: Häuserblöcke, Fassaden, Dächer, Bäume, Straßenleben, Stadtmauer, Drachenhort
+- `js/effects.js`: Feuer, Rauch, Laternen, Möwen, Tageszeit
+- `js/controls.js`: Eingabe (Touch, Maus, Tasten, Gamepad), Knöpfe, Einstellungen
+- `js/guide.js`: Zielen und Zielhilfe, Auftrag, Wegmarken, Einführung
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
-- `js/game.js`: Spielregeln, Steuerung, Oberfläche, Speicherstand
+- `js/game.js`: Spielregeln, Flug, Kamera, Anzeige, Speicherstand
+- `css/ui.css`: Gestaltung der Oberfläche
 - `js/gfx.js`: Schatten, Himmelslicht, Leuchten, Farbstimmung, Grafikstufen, Laden eigener Modelle
 - `assets/`: eigene 3D-Modelle (siehe `assets/LIESMICH.md`)
-- `lib/`: Three.js r128 mit Water, Sky, GLTFLoader und Nachbearbeitung (MIT-Lizenz)
+- `lib/`: Three.js r128 mit Water, GLTFLoader und Nachbearbeitung (MIT-Lizenz)
 - `alt-feuer-ueber-dem-tal.html`: erster Arcade-Prototyp

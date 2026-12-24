@@ -50,11 +50,11 @@ const Motion = (() => {
   /* Spielbeginn: Leisten, Karte und Knöpfe gleiten gestaffelt herein */
   const hudIntro = () => {
     if (!ok) return;
-    const bars = document.querySelectorAll('#lp .bar, #rp .bar');
+    const bars = document.querySelectorAll('#tl > *');
     G.fromTo(bars, { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .6, ease: 'power3.out', stagger: .07, clearProps: 'x,opacity' });
     G.fromTo('#mini', { scale: 0, rotation: -120 }, { scale: 1, rotation: 0, duration: .9, ease: 'elastic.out(1,.5)', delay: .15, clearProps: 'transform' });
     G.fromTo('#sys', { scale: 0 }, { scale: 1, duration: .6, ease: 'back.out(2.5)', delay: .35, clearProps: 'transform' });
-    pop('#tbtns .tb, #knob', .3);
+    pop('#tbtns .tb', .3);
   };
   const pop = (sel, delay = 0) => {
     if (!ok) return;

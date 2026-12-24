@@ -116,19 +116,42 @@ const nbrs = ([i, j]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [i +
 const npcMat = { guard: mat(0x8c1d18), guard2: mat(0x1f2a44), steel: mat(0x9aa0a6, { metalness: .6, roughness: .4 }), skin: riderMat.skin, white: mat(0xf2ede2), pole: mat(0x5a3c22) };
 const civCols = [0x6f5b9a, 0x3f6f5a, 0xa8784a, 0x7a3b3b, 0x4a5f7a, 0xc9b28a, 0x5a4a3a].map(c => mat(c));
 const npcs = [];
+/* Bürger und Wachen: Rumpf, Kopf, Haar, Kleidung aus runden Formen; Arme und Beine schwingen beim Gehen */
+const FIG = (() => {
+  const cap = (r0, r1, h) => new R.CylinderGeometry(r1, r0, h, 9).translate(0, h / 2, 0), S = (r, sy = 1) => new R.SphereGeometry(r, 10, 8).scale(1, sy, 1), fit = l => weld(mergeGeo(l));
+  const SK = 0xc99a74, W = 0xffffff, mats = propMat('fig', { roughness: .85 }), out = { mats, civ: [], guard: null };
+  const lathe = pts => new R.LatheGeometry(pts.map(([x, y]) => new R.Vector2(x, y)), 11).scale(1, 1, .72);
+  const head = (hair, y = 1.62) => [piece(S(.115, 1.18), SK, 0, y, 0), piece(cap(.055, .055, .14), SK, 0, y - .2, 0), piece(new R.SphereGeometry(.128, 10, 7, 0, 6.3, 0, 1.75), hair, 0, y + .025, .022, 1, 1.12, 1)];
+  const leg = c => fit([piece(cap(.055, .085, .48), c, 0, -.88, 0), piece(cap(.08, .1, .44), c, 0, -.44, 0), piece(geo.box, 0x33241a, 0, -.9, -.05, .12, .1, .27)]);
+  const arm = (c, h = SK) => fit([piece(cap(.045, .06, .3), c, 0, -.56, 0), piece(cap(.06, .075, .3), c, 0, -.28, 0), piece(S(.05), h, 0, -.6, 0)]);
+  /* Rock/Kleid, Kittel mit Gürtel, Mantel */
+  const hairs = [0x2a1d14, 0x4e3420, 0x8a6236, 0x9c9488, 0x5e2e1a];
+  hairs.forEach((hc, i) => {
+    const dress = i % 2 === 0, b = dress ? [piece(lathe([[.36, .06], [.3, .4], [.19, .95], [.21, 1.2], [.2, 1.36], [.07, 1.47]]), W, 0, 0, 0), piece(lathe([[.2, .93], [.2, 1.0]]), 0x4a3322, 0, 0, 0, 1.04, 1, 1.04), piece(geo.box, 0xe9e0cc, 0, .72, -.2, .24, .52, .02, .1)] : [piece(lathe([[.23, .66], [.2, .98], [.23, 1.22], [.2, 1.38], [.07, 1.47]]), W, 0, 0, 0), piece(lathe([[.215, .93], [.215, 1.01]]), 0x3b2818, 0, 0, 0, 1.03, 1, 1.03)];
+    b.push(...head(hc)); if (dress) b.push(piece(S(.075), hc, 0, 1.6, .13)); if (i === 1) b.push(piece(new R.CylinderGeometry(.24, .25, .02, 12), 0xb9995e, 0, 1.71, 0), piece(cap(.13, .11, .12), 0xb9995e, 0, 1.7, 0)); if (i === 3) b.push(piece(lathe([[.32, .5], [.26, 1.1], [.21, 1.4]]), 0x6b5a48, 0, 0, .03, 1.02, 1, 1.05));
+    out.civ.push(fit(b));
+  });
+  out.legs = [leg(0x4a3a2c), leg(0x3a4048)]; out.arm = arm(W);
+  /* Wache: Kettenhemd, roter Wappenrock, Helm mit Nasenschutz, Schulterplatten, Umhang */
+  const ST = 0x8d939b, RD = 0xa3211c;
+  out.guard = fit([piece(lathe([[.28, .55], [.22, .98], [.25, 1.22], [.22, 1.38], [.08, 1.48]]), 0x55585f, 0, 0, 0), piece(lathe([[.3, .62], [.235, .98], [.262, 1.22], [.2, 1.4]]), RD, 0, 0, 0, .98, 1, 1.02), piece(geo.box, 0xd8b45a, 0, 1.16, -.19, .16, .2, .02), piece(lathe([[.245, .93], [.245, 1.02]]), 0x2e2018, 0, 0, 0, 1.03, 1, 1.03), piece(S(.12, .8), ST, .27, 1.38, 0), piece(S(.12, .8), ST, -.27, 1.38, 0), ...head(0x2a1d14), piece(new R.SphereGeometry(.142, 11, 8, 0, 6.3, 0, 1.7), ST, 0, 1.655, 0, 1, 1.25, 1.06), piece(geo.cone8, ST, 0, 1.8, 0, .06, .13, .06), piece(geo.box, ST, 0, 1.62, -.14, .03, .16, .03), piece(lathe([[.33, .35], [.29, .9], [.24, 1.4]]), 0x6e1714, 0, 0, .07, .95, 1, .95)]);
+  out.gleg = leg(0x3a3c42); out.garm = arm(0x55585f, 0x3a2a1e);
+  out.spear = fit([piece(geo.cyl8, 0x5c3f28, 0, -1.25, 0, .022, 2.7, .022), piece(geo.cone8, 0xb9bec5, 0, 1.45, 0, .05, .34, .03), piece(geo.box, RD, .12, 1.26, 0, .24, .2, .015)]);
+  return out;
+})();
+const figMats = [0x8a6fae, 0x4f7f6c, 0xb8885a, 0x9a4e48, 0x5d7590, 0xd4c09a, 0x7a6450, 0xa87c3e, 0x7e8a58].map(c => { const m = clonePatch(FIG.mats); m.color.copy(C(c)); return m; });
 const makeNPC = kind => {
-  const g = new R.Group(), guard = kind === 'guard';
-  const robe = guard ? npcMat.guard : pick(civCols);
-  part(g, new R.CylinderGeometry(.22, .42, 1.4, 8).translate(0, .7, 0), robe, 0, 0, 0, 1, 1, 1);
-  part(g, geo.box, guard ? npcMat.guard2 : robe, 0, 1.45, 0, .5, .45, .3);
-  part(g, geo.sph, npcMat.skin, 0, 1.85, 0, .16, .19, .17);
-  if (guard) {
-    part(g, geo.cone8, npcMat.steel, 0, 1.92, 0, .2, .4, .2);
-    const sp = part(g, geo.box, npcMat.pole, .35, 1.3, 0, .05, 2.6, .05);
-    part(g, geo.cone8, npcMat.steel, .35, 2.55, 0, .07, .35, .07); g.userData.spear = sp;
-  } else if (Math.random() < .5) part(g, new R.CylinderGeometry(.11, .13, .2, 8), Math.random() < .5 ? riderMat.fez : npcMat.white, 0, 2.03, 0, 1, 1, 1);
+  const g = new R.Group(), guard = kind === 'guard', cm = guard ? FIG.mats : pick(figMats), lg = [], ar = [];
+  g.add(new R.Mesh(guard ? FIG.guard : pick(FIG.civ), cm));
+  const L = guard ? FIG.gleg : pick(FIG.legs);
+  for (const s of [1, -1]) {
+    const l = new R.Mesh(L, FIG.mats); l.position.set(s * .1, .93, 0); g.add(l); lg.push(l);
+    const a = new R.Mesh(guard ? FIG.garm : FIG.arm, cm); a.position.set(s * .27, 1.38, 0); a.rotation.z = s * .1; g.add(a); ar.push(a);
+  }
+  if (guard) { const sp = new R.Mesh(FIG.spear, FIG.mats); sp.position.set(-.34, 1.25, -.16); g.add(sp); ar[1].rotation.x = 0; }
+  g.scale.setScalar(guard ? 1.1 : rnd(.96, 1.08));
   L1(g); scene.add(g);
-  const n = pick(nodeList), o = { g, kind, x: n[0] * ROAD, z: n[1] * ROAD, node: n, tx: 0, tz: 0, yaw: 0, speed: guard ? 2.6 : rnd(1.4, 2.2), state: 'patrol', t: 0, walk: rnd(0, 6), wait: 0 };
+  const n = pick(nodeList), o = { g, lg, ar, kind, x: n[0] * ROAD, z: n[1] * ROAD, node: n, tx: 0, tz: 0, yaw: 0, speed: guard ? 2.6 : rnd(1.4, 2.2), state: 'patrol', t: 0, walk: rnd(0, 6), wait: 0 };
   const nb = nbrs(n); const nx = nb.length ? pick(nb) : n; o.next = nx; o.tx = nx[0] * ROAD; o.tz = nx[1] * ROAD;
   npcs.push(o); return o;
 };
@@ -136,16 +159,14 @@ const makeNPC = kind => {
 /* ---------- Händler & Informant ---------- */
 const makeVendor = (x, z, cloth, label) => {
   const g = new R.Group(), b = G(x, z);
-  part(g, new R.CylinderGeometry(.22, .45, 1.4, 8).translate(0, .7, 0), mat(cloth), 0, 0, 0, 1, 1, 1);
-  part(g, geo.sph, npcMat.skin, 0, 1.6, 0, .17, .2, .18);
-  part(g, new R.CylinderGeometry(.24, .2, .22, 10), npcMat.white, 0, 1.78, 0, 1, 1, 1);
+  { const cm = clonePatch(FIG.mats); cm.color.copy(C(cloth)); const f = new R.Group(); f.add(new R.Mesh(FIG.civ[label === 'bazaar' ? 1 : 3], cm)); for (const s of [1, -1]) { const l = new R.Mesh(FIG.legs[0], FIG.mats), a = new R.Mesh(FIG.arm, cm); l.position.set(s * .1, .93, 0); a.position.set(s * .27, 1.38, 0); a.rotation.set(-.5, 0, s * .1); f.add(l, a); } f.scale.setScalar(1.08); g.add(f); }
   if (label === 'bazaar') { part(g, geo.boxB, mat(0x8a5a30), 0, 0, -1.6, 4, 1, 1.4); part(g, geo.boxB, mat(0xb83a2a, { side: R.DoubleSide }), 0, 2.6, -1.6, 4.6, .12, 2.6); for (let i = 0; i < 5; i++) part(g, geo.sph, mat(pick([0xd9a640, 0xa83a2a, 0x3a7a4a, 0xe08a30])), -1.6 + i * .8, 1.15, -1.6, .3, .2, .3); }
   else { part(g, geo.boxB, mat(0x6b4a2e), 1.2, 0, 0, 1.2, .9, 1.2); part(g, geo.cyl, mat(0x6b4a2e), -1.4, 0, .5, .35, 1.1, .35); }
   g.position.set(x, b, z); L1(g); scene.add(g);
   return { g, x, z };
 };
-const merchant = makeVendor(...LM.bazaar, 0x2f5a6a, 'bazaar');
-const informant = makeVendor(...LM.tavern, 0x3a3030, 'tavern');
+const merchant = makeVendor(...LM.bazaar, 0x4f8296, 'bazaar');
+const informant = makeVendor(...LM.tavern, 0x6a5a54, 'tavern');
 
 /* ---------- Geschütze je Zeitalter ---------- */
 const ERAS = ['Antike', 'Mittelalter', 'Dampfzeitalter', 'Moderne'];
@@ -187,6 +208,17 @@ const KIND = {
 };
 const TDEF = CITY.targets.map(t => { const k = KIND[t.kind]; return Object.assign({}, k, t, { hp: Math.round(k.hp * CITY.hpMul * 3) }); });
 const targets = [];
+/* Banner im Wind: Schwalbenschwanz mit hellem Drachenkreuz */
+const bannerGeo = (() => { const g = new R.PlaneGeometry(6.8, 4.2, 12, 4).translate(3.4, 0, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > 6.7) p.setX(i, 6.8 - (1 - Math.abs(p.getY(i)) / 2.1) * 1.6); return g; })();
+const bannerMat = patch(new R.MeshStandardMaterial({ color: C(0xb81a18), roughness: .85, side: R.DoubleSide }), 'banner', sh => {
+  sh.vertexShader = 'uniform float uTime; varying vec2 vBn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n { vBn = position.xy; float k = position.x / 6.8; vec2 o = modelMatrix[3].xz; transformed.z += sin(position.x * 1.1 - uTime * 4.2 + o.x) * .55 * k; transformed.y += sin(position.x * .7 - uTime * 3. + o.y) * .25 * k - k * k * .5; }');
+  sh.fragmentShader = 'varying vec2 vBn;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { vec2 q = vBn - vec2(2.6, 0.); float r = length(q), w = fwidth(r) + .01; float m = 1. - smoothstep(.13, .13 + w, abs(r - 1.15)); m = max(m, bx(vec2(abs(q.x) - abs(q.y), 0.) * .7, vec2(.13, 1.), vec2(w)) * step(r, 1.15)); m = max(m, 1. - smoothstep(.0, w, 1.9 - abs(q.y)) ); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .58, .34), m * .9); diffuseColor.rgb *= .8 + .2 * sin(vBn.x * 1.1 - uTime * 4.2); }');
+});
+const ORD = new Map();
+const orderMat = m => {
+  if (!ORD.has(m)) { let n; if (m === M.roof || m === M.lead) n = mat(0x2f3138, { flatShading: false }); else if (m.userData.patch) n = stoneLook(mat(0x4a4248, { flatShading: false })); else { n = m.clone(); n.color.lerp(C(0x2a2226), .6); n.flatShading = false; } ORD.set(m, n); }
+  return ORD.get(m);
+};
 const buildTarget = d => {
   const [x, z] = LM[d.id], b = G(x, z), g = new R.Group(); g.position.set(x, 0, z);
   const P = (gg, m, px, py, pz, sx, sy, sz) => part(g, gg, m, px, b + py, pz, sx, sy, sz);
@@ -234,14 +266,15 @@ const buildTarget = d => {
     P(geo.cone8, M.gold, 0, y + 2, 0, 1.5, 4, 1.5);
     addBox(x, z, 27, 27, 46);
   }
-  /* Feindliche Stützpunkte tragen die Farbe des Ordens: dunkles Violett mit roten Bannern, nicht zu verwechseln mit der übrigen Stadt */
-  const ORDER = new R.Color(0x2c1f3d);
-  g.traverse(n => { if (n.isMesh && n.material !== M.glow) { n.material = n.material.clone(); n.material.color.lerp(ORDER, .9); if (n.material.emissive) n.material.emissive.setHex(0x14081e); } });
-  const bm = new R.MeshStandardMaterial({ color: 0xc8191a, emissive: 0x5a0808, roughness: .8, side: R.DoubleSide });
+  /* Stützpunkte des Ordens: dunkler Basalt mit Mauerfugen, rote Banner; hebt sich klar von der hellen Stadt ab */
+  /* gleiche Materialien zu je einem Netz verschmelzen: viel weniger Zeichenaufrufe */
+  const by = new Map(); g.updateMatrixWorld(true);
+  for (const n of [...g.children]) { if (!n.isMesh || n.material === M.glow) continue; const m = orderMat(n.material); if (!by.has(m)) by.set(m, []); n.updateMatrix(); by.get(m).push({ g: n.geometry, c: 0xffffff, m: n.matrix.clone() }); g.remove(n); }
+  for (const [m, l] of by) g.add(new R.Mesh(weld(mergeGeo(l)), m));
   for (let k = 0; k < 2; k++) {
     const a = k * Math.PI + .6, rr = d.r * .8, px = Math.cos(a) * rr, pz = Math.sin(a) * rr, ph = d.h + 6;
     part(g, geo.cyl8, M.dark, px, b - 2, pz, .45, ph + 4, .45);
-    part(g, geo.box, bm, px + 3.4, b + ph - 2, pz, 6.6, 9, .15);
+    const fl = new R.Mesh(bannerGeo, bannerMat); fl.position.set(px + .4, b + ph - 3.4, pz); g.add(fl);
   }
   scene.add(g);
   const t = { d, id: d.id, name: d.name, x, z, base: b, g, hp: d.hp, max: d.hp, revealed: false, weak: false, dead: false, sink: 0, burn: 0, guns: [] };
@@ -255,7 +288,7 @@ TDEF.forEach(buildTarget);
 const WNAME = { netz: 'Drachennetz', harpune: 'Harpunen-Ballista', glocke: 'Alarmglocke' };
 const wards = [];
 {
-  const VIO = mat(0x4a2f66, { emissive: 0x1a0828 }), ROPE = new R.MeshStandardMaterial({ color: 0x3a2a1a, wireframe: true });
+  const VIO = mat(0x7a1614), ROPE = new R.MeshStandardMaterial({ color: 0x3a2a1a, wireframe: true });
   targets.forEach((t, i) => {
     let wx = 0, wz = 0, ok = false;
     for (let k = 0; k < 36 && !ok; k++) {
@@ -314,7 +347,7 @@ const placeGuns = (t, era) => {
     t.guns.push({ m, x: t.x + ox, y: t.base + oy + 1.5, z: t.z + oz, hp: 70, cd: rnd(.5, 3), dead: false, t });
   }
 };
-const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.material !== M.glow) c.material = M.burnt; else if (c.isMesh) c.visible = false; }); };
+const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.material === bannerMat) c.visible = false; else if (c.isMesh && c.material !== M.glow) c.material = M.burnt; else if (c.isMesh) c.visible = false; }); };
 
 /* ---------- Schiffe ---------- */
 const ships = [];
