@@ -63,4 +63,4 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 1. Mac mit Xcode und Node 22: `cd app && npm ci && npm run bau && npm run oeffnen`
 2. In Xcode unter „Signing & Capabilities“ das eigene Apple-Team wählen, iPhone anschließen, starten.
 
-Bei jedem Push baut GitHub die App ohne Signatur und startet sie einmal im Simulator (`.github/workflows/app.yml`), das Bild davon liegt beim Lauf unter „Artifacts“.
+Bei Änderungen in `app/` (oder von Hand unter „Actions“) baut GitHub die App ohne Signatur und startet sie einmal im Simulator (`.github/workflows/app.yml`), das Bild davon liegt beim Lauf unter „Artifacts“.

@@ -3,7 +3,7 @@ name: iPhone-App
 on:
   workflow_dispatch:
   push:
-    paths: ['app/**', 'js/**', 'css/**', 'lib/**', 'assets/**', 'index.html', '.github/workflows/app.yml']
+    paths: ['app/**', '.github/workflows/app.yml']
 permissions:
   contents: read
 concurrency:
@@ -37,8 +37,13 @@ jobs:
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$ID" io.github.adam1001es.drache3d
           sleep 15; xcrun simctl io "$ID" screenshot start.png
-          sleep 60; xcrun simctl io "$ID" screenshot menue.png
+          sleep 90; xcrun simctl io "$ID" screenshot menue.png
           xcrun simctl spawn "$ID" launchctl list | grep drache3d
+          # kleine Vorschau als Text ins Protokoll
+          for n in start menue; do
+            sips -s format jpeg -s formatOptions 55 -Z 800 $n.png --out $n.jpg >/dev/null
+            echo "::group::Vorschau $n"; base64 -i $n.jpg | fold -w 1000 | sed "s/^/BILD-$n /"; echo "::endgroup::"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
