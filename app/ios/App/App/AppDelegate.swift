@@ -20,16 +20,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-/// Spielfläche: Der Strich am unteren Rand blendet sich aus, und Wischen am Rand
-/// (Daumen auf Stick oder Feuerknopf) verlässt das Spiel erst beim zweiten Mal.
+/// Spielfläche: Wischen am Rand (Daumen auf Stick oder Feuerknopf) verlässt das Spiel erst beim
+/// zweiten Mal. Der Strich am unteren Rand wird dabei nur gedimmt; ganz ausgeblendet würde iOS
+/// diesen Schutz abschalten.
 class SpielViewController: CAPBridgeViewController {
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
-        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        setStatusBarVisible(false)
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
     }
 }
