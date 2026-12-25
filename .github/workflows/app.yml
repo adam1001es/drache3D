@@ -35,15 +35,23 @@ jobs:
           xcrun simctl boot "$ID"
           xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$ID" io.github.adam1001es.drache3d
-          sleep 15; xcrun simctl io "$ID" screenshot start.png
-          sleep 90; xcrun simctl io "$ID" screenshot menue.png
+          xcrun simctl launch --console-pty "$ID" io.github.adam1001es.drache3d > app.log 2>&1 &
+          # der Simulator rechnet ohne Grafikkarte: warten, bis das Bild mehr zeigt als den Hintergrund
+          for i in $(seq 1 16); do
+            sleep 25; xcrun simctl io "$ID" screenshot menue.png 2>/dev/null
+            G=$(stat -f %z menue.png); echo "$(date +%T) Bild $i: $G Bytes"
+            [ "$i" = 1 ] && cp menue.png start.png
+            [ "$G" -gt 1200000 ] && break
+          done
+          sleep 20; xcrun simctl io "$ID" screenshot menue.png
+          echo "::group::Meldungen der App"; tail -c 12000 app.log | cut -c1-400; echo "::endgroup::"
           xcrun simctl spawn "$ID" launchctl list | grep drache3d
           # kleine Vorschau als Text ins Protokoll
           for n in start menue; do
             sips -s format jpeg -s formatOptions 55 -Z 800 $n.png --out $n.jpg >/dev/null
             echo "::group::Vorschau $n"; base64 -i $n.jpg | fold -w 1000 | sed "s/^/BILD-$n /"; echo "::endgroup::"
           done
+          [ "$G" -gt 1200000 ]   # ohne Spielbild gilt der Lauf als gescheitert
       - uses: actions/upload-artifact@v4
         if: always()
         with:
