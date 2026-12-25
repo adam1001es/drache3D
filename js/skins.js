@@ -38,13 +38,23 @@ const WARE = {
     { id: 'perle', name: 'Perlmutt', cost: 350, a: 0xcfc6dc, b: 0xffffff, g: 0, m: 5, sw: ['#f3c6e6', '#a8e6ef'] },
     { id: 'sterne', name: 'Sternenhimmel', cost: 400, a: 0x0d1440, b: 0x4a2a80, g: 0xdfe8ff, ga: 2.4, m: 3, sw: ['#0d1440', '#b9c8ff'] }
   ],
+  /* c: Farben (Kern, Rand, Kern aus Reitersicht), form: eigene Gestalt aus flammen.js, h: Farbe brennender Häuser */
   flame: [
     { id: 'rot', name: 'Drachenrot', cost: 0, c: [[1, .95, .65], [.9, .14, .02], [1, .62, .18]], sw: ['#ffe28a', '#e2300c'] },
-    { id: 'blau', name: 'Eisblau', cost: 150, c: [[.78, .95, 1], [.04, .3, 1], [.4, .74, 1]], sw: ['#c8f2ff', '#1257ff'] },
-    { id: 'gruen', name: 'Giftgrün', cost: 150, c: [[.92, 1, .6], [.06, .7, .1], [.6, 1, .28]], sw: ['#eaff9a', '#17a51f'] },
-    { id: 'rosa', name: 'Rosenfeuer', cost: 220, c: [[1, .85, .95], [1, .1, .5], [1, .5, .78]], sw: ['#ffd6ee', '#ff2f8a'] },
-    { id: 'weiss', name: 'Sternenlicht', cost: 350, c: [[1, 1, 1], [.7, .78, 1], [.95, .97, 1]], sw: ['#ffffff', '#b8c8ff'] },
-    { id: 'bunt', name: 'Regenbogen', cost: 700, c: [[1, 1, 1], [1, .2, .2], [1, .8, .8]], rainbow: 1, sw: ['#ff5a5a', '#5aa8ff'] }
+    { id: 'bluete', name: 'Blütensturm', cost: 350, form: 1, h: [[1, .85, .92], [1, .16, .5]], c: [[1, .85, .92], [1, .2, .5], [1, .6, .8]], sw: ['#ffd0e2', '#ff5a94'] },
+    { id: 'eis', name: 'Eissturm', cost: 450, form: 1, h: [[.86, .97, 1], [.1, .45, 1]], c: [[.85, .96, 1], [.1, .45, 1], [.5, .8, 1]], sw: ['#e2f7ff', '#3a9cff'] },
+    { id: 'gift', name: 'Giftwolke', cost: 500, form: 1, h: [[.9, 1, .5], [.1, .6, .06]], c: [[.85, 1, .4], [.12, .6, .06], [.6, .95, .2]], sw: ['#b8f03a', '#7a2a9a'] },
+    { id: 'lava', name: 'Lavaregen', cost: 600, form: 1, c: [[1, .8, .35], [.85, .1, .01], [1, .5, .12]], sw: ['#ff8a1e', '#2a1410'] },
+    { id: 'stern', name: 'Sternenfeuer', cost: 700, form: 1, h: [[1, .95, .7], [1, .55, .1]], c: [[1, .95, .7], [1, .55, .1], [1, .8, .35]], sw: ['#ffe27a', '#ff9a1e'] },
+    { id: 'blitz', name: 'Blitzstrahl', cost: 800, form: 1, c: [[.9, .96, 1], [.2, .4, 1], [.6, .78, 1]], sw: ['#e8f2ff', '#3a62ff'] },
+    { id: 'geist', name: 'Geisterfeuer', cost: 900, form: 1, h: [[.65, 1, .9], [.02, .5, .42]], c: [[.65, 1, .9], [.02, .5, .42], [.4, .95, .8]], sw: ['#aefff0', '#0c7a6a'] },
+    { id: 'sonne', name: 'Sonnenstrahl', cost: 1100, form: 1, c: [[1, .95, .7], [1, .45, .05], [1, .75, .3]], sw: ['#fff2b8', '#ff8a10'] },
+    /* nur andere Farben */
+    { id: 'blau', name: 'Eisblau', cost: 80, c: [[.78, .95, 1], [.04, .3, 1], [.4, .74, 1]], sw: ['#c8f2ff', '#1257ff'] },
+    { id: 'gruen', name: 'Giftgrün', cost: 80, c: [[.92, 1, .6], [.06, .7, .1], [.6, 1, .28]], sw: ['#eaff9a', '#17a51f'] },
+    { id: 'rosa', name: 'Rosenfeuer', cost: 80, c: [[1, .85, .95], [1, .1, .5], [1, .5, .78]], sw: ['#ffd6ee', '#ff2f8a'] },
+    { id: 'weiss', name: 'Sternenlicht', cost: 120, c: [[1, 1, 1], [.7, .78, 1], [.95, .97, 1]], sw: ['#ffffff', '#b8c8ff'] },
+    { id: 'bunt', name: 'Regenbogen', cost: 250, c: [[1, 1, 1], [1, .2, .2], [1, .8, .8]], rainbow: 1, sw: ['#ff5a5a', '#5aa8ff'] }
   ],
   back: [
     { id: 'ohne', name: 'Ohne', cost: 0, sw: ['#4a4a58', '#2a2a36'] },
@@ -228,6 +238,7 @@ const applyWear = (w = P.wear) => {
   skinU.skOn.value = k.a === undefined ? 0 : 1;
   if (k.a !== undefined) { skinU.skA.value.copy(lin(k.a)); skinU.skB.value.copy(lin(k.b)); skinU.skG.value.copy(lin(k.g)).multiplyScalar(k.ga || 1); skinU.skM.value = k.m; }
   const f = wareOf('flame', w.flame); [DF0, DF1, DF0b].forEach((d, i) => { for (let c = 0; c < 3; c++) d[c] = f.c[i][c]; }); flameRainbow = !!f.rainbow; flameU.a.value.setRGB(...DF0); flameU.b.value.setRGB(...DF1);
+  for (let c = 0; c < 3; c++) { BR0[c] = (f.h ? f.h[0] : F0)[c]; BR1[c] = (f.h ? f.h[1] : F1)[c]; } if (typeof Flamme !== 'undefined') Flamme.wear(w.flame);
   const c = wareOf('cloth', w.cloth); clothU.clOn.value = c.h ? 1 : 0; clothU.clM.value = c.kit || 0; if (c.h) clothU.clH.value.set(...c.h);
   if (typeof rigs !== 'undefined') { for (const q in rigs) { dressBack(rigs[q]); dressArt(rigs[q]); } for (const q in rides) rideArt(q); for (const q in heroes) heroKit(heroes[q]); }
 };

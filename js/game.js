@@ -286,7 +286,8 @@ const fireball = () => {
   /* auf das Ziel unter der Bildmitte, Flugbogen eingerechnet */
   { const q = aim.p, t = p.distanceTo(q) / 140; dir.set(q.x - p.x, q.y - p.y + 5 * t * t, q.z - p.z).normalize(); }
   let m;
-  if (flameProto) { m = flameProto.clone(); m.quaternion.setFromUnitVectors(UPV, dir.clone().normalize()); }
+  if ((m = Flamme.ball())) m.quaternion.setFromUnitVectors(UPV, dir.clone().normalize());
+  else if (flameProto) { m = flameProto.clone(); m.quaternion.setFromUnitVectors(UPV, dir.clone().normalize()); }
   else { m = new R.Mesh(geo.sph, M.glow); m.scale.setScalar(1.4); }
   m.position.copy(p); m.layers.set(1); scene.add(m);
   balls.push({ m, v: dir.multiplyScalar(140), life: 3 }); buzz(20);
@@ -300,8 +301,8 @@ const roar = () => {
   sfx.tone(90, 50, 1.5, 'sawtooth', .25); shake = 1; toast('Die Geschütze verstummen vor Angst', 2);
 };
 let stunT = 0;
-const explode = (p, r, dmg) => {
-  burst(p.x, p.y, p.z, 50, 30, true); sfx.boom(.9, 600, 1.2);
+const explode = (p, r, dmg, own) => {
+  if (!own) burst(p.x, p.y, p.z, 50, 30, true); sfx.boom(.9, 600, 1.2);
   for (const t of targets) if (!t.dead && Math.hypot(p.x - t.x, p.z - t.z) < r + t.d.r && p.y < t.base + t.d.h + r) damageTarget(t, dmg);
   for (const t of targets) for (const g of t.guns) if (!g.dead && Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) < r) killGun(g);
   for (const s of ships) if (!s.dead && Math.hypot(p.x - s.x, p.z - s.z) < r + 8) damageShip(s, dmg);
@@ -865,8 +866,9 @@ const updateFly = dt => {
   d.aimY = (d.aimY || 0) + (clamp(wrapA(fYaw - d.yaw), -.8, .8) * (d.trick ? 0 : 1) - (d.aimY || 0)) * Math.min(1, dt * 6);
   /* Feuer speien: vom Maul genau auf den Zielpunkt */
   if (firing) {
-    if (fp) { camera.localToWorld(mouth.set(0, Math.tan(camera.fov * Math.PI / 360) * 16 * -.12, -16)); fdir.copy(aim.p).sub(mouth); if (fdir.dot(aim.dir) < 4) fdir.copy(aim.dir); fdir.normalize(); }
-    const n = (coarse ? 11 : 14) + (fp ? 5 : 0), along = Math.max(0, d.vel.dot(fdir));
+    if (fp) { camera.localToWorld(mouth.set(0, Math.tan(camera.fov * Math.PI / 360) * 14 * -.34, -14)); fdir.copy(aim.p).sub(mouth); if (fdir.dot(aim.dir) < 4) fdir.copy(aim.dir); fdir.normalize(); }
+    const along = Math.max(0, d.vel.dot(fdir)), sp0 = D.fireSpd * 1.5, n = Flamme.f ? 0 : (coarse ? 11 : 14) + (fp ? 5 : 0);
+    if (Flamme.f) Flamme.strahl(mouth, fdir, dt, D.size, sp0, along, Math.min(mouth.distanceTo(aim.p), (sp0 + along) * .6), 1, fp);
     for (let i = 0; i < n; i++) {
       const rk = (T * 9 + i * .6 | 0) % 12, s = D.fireSpd * 1.5 + rnd(0, 25) + along;
       const vx = fdir.x * s + rnd(-7, 7), vy = fdir.y * s + rnd(-7, 7), vz = fdir.z * s + rnd(-7, 7), o = rnd(0, .04);
@@ -1149,7 +1151,7 @@ const updateHouses = dt => {
     h.fire += dt * (.035 - nd * .06 * Math.max(.15, 1 - f0 * .55));
     h.ruin += dt * Math.max(0, h.fire) / 28;          // Bausubstanz brennt weg
     const top = h.b + h.h * (1 - Math.min(.6, h.ruin * .6)), k = clamp(h.fire, 0, 1.6) * Math.min(1, h.burn / 1.2);
-    for (let e = k * (coarse ? 1.2 : 1.8); e > 0; e--) if (Math.random() < Math.min(1, e)) fire.emit(h.x + rnd(-h.w, h.w) * .45, top + rnd(-3, 2), h.z + rnd(-h.d, h.d) * .45, rnd(-1, 1), rnd(5, 10), rnd(-1, 1), rnd(.6, 1.1), 3, rnd(7, 11) * (.7 + k * .4), F0, F1, .9, { rise: 6 });
+    for (let e = k * (coarse ? 1.2 : 1.8); e > 0; e--) if (Math.random() < Math.min(1, e)) fire.emit(h.x + rnd(-h.w, h.w) * .45, top + rnd(-3, 2), h.z + rnd(-h.d, h.d) * .45, rnd(-1, 1), rnd(5, 10), rnd(-1, 1), rnd(.6, 1.1), 3, rnd(7, 11) * (.7 + k * .4), BR0, BR1, .9, { rise: 6 });
     if (Math.random() < .35 * k) smoke.emit(h.x, top + 4, h.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 24 + k * 10, SM0, SM1, .5, { rise: 2, fin: .1 });
     if (nd && Math.random() < dt * 3) smoke.emit(h.x + rnd(-3, 3), top, h.z + rnd(-3, 3), 0, rnd(4, 7), 0, 1.6, 3, 10, [.85, .87, .9], [.95, .95, .97], .45, { rise: 2, fin: .1 });
     // Dach sackt ein, Wände werden schwarz
@@ -1183,7 +1185,7 @@ const updateHouses = dt => {
   for (let i = scorched.length - 1; i >= 0; i--) {
     const b = scorched[i]; b.sc -= dt;
     const k = Math.min(1, b.sc / 3);
-    if (Math.random() < .7 * k) fire.emit(b.px + rnd(-3, 3), b.py + rnd(-1, 2), b.pz + rnd(-3, 3), rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(.5, .9), 2.5, 7, F0, F1, .9, { rise: 5 });
+    if (Math.random() < .7 * k) fire.emit(b.px + rnd(-3, 3), b.py + rnd(-1, 2), b.pz + rnd(-3, 3), rnd(-1, 1), rnd(4, 8), rnd(-1, 1), rnd(.5, .9), 2.5, 7, BR0, BR1, .9, { rise: 5 });
     if (Math.random() < .25 * k) smoke.emit(b.px, b.py + 3, b.pz, rnd(-1, 1), rnd(5, 9), rnd(-1, 1), 2, 5, 18, SM0, SM1, .45, { rise: 2, fin: .1 });
     if (b.sc <= 0) { scorched.splice(i, 1); b.heat = 0; }
   }
@@ -1315,7 +1317,7 @@ const updateCombat = (dt, firing) => {
     }
     if (t.burn > 0) {
       t.burn -= dt;
-      if (Math.random() < .7) fire.emit(t.x + rnd(-t.d.r, t.d.r) * .5, t.base + rnd(2, t.d.h), t.z + rnd(-t.d.r, t.d.r) * .5, 0, rnd(4, 9), 0, rnd(.5, 1), 3, 8, F0, F1, .9, { rise: 6 });
+      if (Math.random() < .7) fire.emit(t.x + rnd(-t.d.r, t.d.r) * .5, t.base + rnd(2, t.d.h), t.z + rnd(-t.d.r, t.d.r) * .5, 0, rnd(4, 9), 0, rnd(.5, 1), 3, 8, BR0, BR1, .9, { rise: 6 });
       if (Math.random() < .4) smoke.emit(t.x, t.base + t.d.h, t.z, rnd(-1, 1), rnd(6, 10), rnd(-1, 1), 3, 6, 22, SM0, SM1, .5, { rise: 2, fin: .1 });
     }
     if (awake(t)) for (const g of t.guns) {
@@ -1348,13 +1350,13 @@ const updateCombat = (dt, firing) => {
     const b = balls[i]; b.life -= dt; b.v.y -= 10 * dt; b.m.position.addScaledVector(b.v, dt);
     if (!b.m.isMesh) b.m.quaternion.setFromUnitVectors(UPV, tmp.copy(b.v).normalize());
     const q = b.m.position;
-    for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, flameRainbow ? RB0[(T * 9 + k | 0) % 12] : DF0, flameRainbow ? RB1[(T * 9 + k | 0) % 12] : DF1, 1);
+    if (Flamme.f) Flamme.schweif(q, dt); else for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, flameRainbow ? RB0[(T * 9 + k | 0) % 12] : DF0, flameRainbow ? RB1[(T * 9 + k | 0) % 12] : DF1, 1);
     let hit = q.y < G(q.x, q.z) + 1 || b.life <= 0;
     for (const t of targets) if (!t.dead) { const sh = inShield(t, q.x, q.y, q.z); if (sh) { hit = true; sh.last = -9; Story.bounce(sh, q); } else if (Math.hypot(q.x - t.x, q.z - t.z) < t.d.r && q.y < t.base + t.d.h + 2) hit = true; }
     for (const s of ships) if (!s.dead && Math.hypot(q.x - s.x, q.z - s.z) < 9 && q.y < 20) hit = true;
     if (Boss.touch(q.x, q.y, q.z, 10)) hit = true;
     for (const s of balloons) if (!s.dead && Math.hypot(q.x - s.x, q.y - s.y - 6, q.z - s.z) < 9) { hit = true; popBalloon(s); }
-    if (hit) { explode(q, 22, 45 + dL() * 4); scene.remove(b.m); balls.splice(i, 1); }
+    if (hit) { explode(q, 22, 45 + dL() * 4, Flamme.knall(q)); scene.remove(b.m); balls.splice(i, 1); }
   }
   /* Schiffe */
   for (const s of ships) {
@@ -1368,7 +1370,7 @@ const updateCombat = (dt, firing) => {
     const [x, z] = s.lane(s.s), [x2, z2] = s.lane(s.s + 5);
     s.x = x; s.z = z;
     s.g.position.set(x, Math.sin(T + s.spd) * .2, z); s.g.rotation.y = Math.atan2(-(x2 - x), -(z2 - z)); s.g.rotation.z = Math.sin(T * .8 + s.spd) * .03;
-    if (s.burn > 0) { s.burn -= dt; if (Math.random() < .6) fire.emit(x + rnd(-3, 3), rnd(2, 10), z + rnd(-6, 6), 0, 5, 0, .8, 3, 7, F0, F1, .9, { rise: 5 }); }
+    if (s.burn > 0) { s.burn -= dt; if (Math.random() < .6) fire.emit(x + rnd(-3, 3), rnd(2, 10), z + rnd(-6, 6), 0, 5, 0, .8, 3, 7, BR0, BR1, .9, { rise: 5 }); }
     if (S.era >= 2 && Math.random() < .2) smoke.emit(x, 12, z, 0, 3, 0, 3, 2, 10, SM0, SM1, .4, { rise: 1, fin: .2 });
   }
 };
@@ -1511,7 +1513,7 @@ const step = dt => {
   updateNPCs(dt);
   updateCombat(dt, firing);
   for (const g of gulls) { g.a += dt * g.s * .6; g.m.position.set(g.cx + Math.cos(g.a) * g.r, g.y + Math.sin(T + g.r) * 2, g.cz + Math.sin(g.a) * g.r); g.m.rotation.set(Math.sin(T * 6 + g.r) * .3, -g.a + (g.s > 0 ? Math.PI : 0), 0); }
-  fire.update(dt); smoke.update(dt);
+  fire.update(dt); smoke.update(dt); Flamme.update(dt);
   WU.uTime.value += dt; tufts.update(mode === 'fly' ? dragon.pos : rider.pos, (mode !== 'menu' || Shop.on) && (mode !== 'fly' || dragon.pos.y - G(dragon.pos.x, dragon.pos.z) < 26));
   water.material.uniforms.time.value += dt * .6; foam.uniforms.time.value += dt;
   updateCamera(dt);

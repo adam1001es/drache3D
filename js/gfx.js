@@ -311,7 +311,7 @@ const RIDES = {
   dragon: { url: 'assets/ride_baby', len: 9, pos: [0, 5.4, -0.6], tilt: -.3, wing: .17, neck0: .05, neckY: .1, bend: 1.3, cam: [0, -3.3, -3.4], camTilt: .1 },
   dragonAdult: { url: 'assets/ride_adult', len: 10, pos: [0, 7.4, -4.4], tilt: -.3, wing: .17, neck0: .05, neckY: .1, bend: 1.3, cam: [0, -3.3, -3.4], camTilt: .1 }
 };
-const rides = {}, rideFlap = { value: 0 }, rideBend = { value: .9 };
+const rides = {}, rideFlap = { value: 0 }, rideBend = { value: .9 }; let rideDip = 0, rideDipT = 0;
 const loadRide = key => {
   if (rides[key]) return rides[key].p;
   const r = rides[key] = { g: null }, m = RIDES[key];
@@ -402,12 +402,14 @@ const rideView = on => {
   if (on) loadRide(key);
   const r = on && rides[key] && rides[key].g ? rides[key] : null;
   for (const k in rides) if (rides[k].g) rides[k].g.visible = rides[k] === r;
+  /* beim Feuern taucht der Kopf weg, damit der Strahl vom Sattel aus zu sehen ist */
+  { const dt = clamp(T - rideDipT, 0, .1); rideDipT = T; rideDip += ((dragon.fireOn && mode === 'fly' ? 1 : 0) - rideDip) * Math.min(1, dt * 5); }
   /* Sattel-Ansicht sitzt fest vor der Kamera: Sattel füllt den unteren Bildrand, Hals und Kopf ragen nach vorn, Flügel bis zu den Seiten */
   if (r) {
     const m = RIDES[key], g = r.g, por = camera.aspect < 1;
     if (g.parent !== camera) camera.add(g);
     const k = por ? 1 : .78;
-    g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
+    g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt - rideDip * .3, 0, 0);
   }
   if (rig && rig.model) rig.model.visible = true;
   if (rig && rig.backM) for (const q of rig.backM) q.visible = !r;
@@ -416,10 +418,11 @@ const rideView = on => {
   if (r) {
     dragon.body.updateMatrixWorld(); dragon.body.getWorldPosition(wingU.wingC.value);
     wingU.wingR.value.set(1, 0, 0).transformDirection(dragon.body.matrixWorld);
-    wingU.wingW.value = (rig ? rig.cfg.len : 15) * .19 * (dragon.size || 1);
+    /* kleiner Drache: Flügel reichen bis an den Hals, sonst sieht man den Schnitt als Riss */
+    wingU.wingW.value = (rig ? rig.cfg.len : 15) * (key === 'dragonAdult' ? .19 : camera.aspect < 1 ? .15 : .115) * (dragon.size || 1);
   }
   updateGrow(!!r);
-  if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35;
+  if (r) rideBend.value = RIDES[key].bend + (dragon.aim || 0) * .35 + rideDip * .3;
   /* Flügel leicht angehoben, damit sie auch im Querformat seitlich im Bild bleiben */
   if (r) rideFlap.value = (camera.aspect < 1 ? .1 : .2) * (1 - dragon.fold) - Math.sin(dragon.flap) * (1 - dragon.fold) * (dragon.pitch < -.25 ? .08 : .3);
   return !!r;

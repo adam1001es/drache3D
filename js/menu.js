@@ -57,8 +57,8 @@ const Shop = (() => {
   document.body.append(el);
   const nav = el.querySelector('nav'), its = el.querySelector('.its'), nm = el.querySelector('.buy b'), bt = el.querySelector('.buy button'), sz = el.querySelector('.sz'), view = el.querySelector('.view'), pan = el.querySelector('.pan');
   const KEYS = ['skin', 'back', 'flame', 'cloth']; let tab = 'skin', sel = {}, keep = null, a = .7, da = 0, h = .3, idle = 9, cur = [0, 0, 0, 0], armed = '';
-  const dist = { skin: [23, 5, 0], back: [20, 6.5, -.25], flame: [30, 6, .9], cloth: [5.2, 1.05, 0] };
-  const PIC = { skin: ['', 'Eigene Gestalt', 'Schuppenfarben'], cloth: ['c_', 'Kostüme', 'Stofffarben'] }, kind = w => !!(w.art || w.kit);
+  const dist = { skin: [23, 5, 0], back: [20, 6.5, -.25], flame: [40, 5, .75], cloth: [5.2, 1.05, 0] };
+  const PIC = { skin: ['', 'Eigene Gestalt', 'Schuppenfarben'], cloth: ['c_', 'Kostüme', 'Stofffarben'], flame: ['f_', 'Eigene Form', 'Flammenfarben'] }, kind = w => !!(w.art || w.kit || w.form);
   const items = () => {
     nav.innerHTML = KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${WARE_NAME[k]}</button>`).join(''); el.querySelector('.go').innerHTML = svg('coin') + P.gold;
     its.innerHTML = WARE[tab].map((w, i, l) => `${i && PIC[tab] && kind(w) !== kind(l[i - 1]) ? `<em>${PIC[tab][kind(w) ? 1 : 2]}</em>` : ''}<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''} ${PIC[tab] ? 'pic' : ''}"><i style="background:${PIC[tab] ? `url(assets/skins/${PIC[tab][0]}${w.id}.jpg) center/cover` : `linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)`}">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
@@ -97,18 +97,18 @@ const Shop = (() => {
       show(ui.menu, 1); lvUi.refresh();
     },
     update(dt) {
-      idle += dt; if (idle > 1.6 && tab !== 'cloth') a += dt * .22; riderPose(dt, 0); rider.g.position.copy(rider.pos); rider.g.rotation.y = rider.yaw;
+      idle += dt; if (idle > 1.6 && tab !== 'cloth') a += tab === 'flame' ? (.62 + Math.sin(T * .35) * .32 - a) * Math.min(1, dt * 1.5) : dt * .22; riderPose(dt, 0); rider.g.position.copy(rider.pos); rider.g.rotation.y = rider.yaw;
       this.fire = tab === 'flame'; const d = dragon;
       if (this.fire && d.fold > .6) {
         mouthPos(mouth); const p = .16, fx = -Math.sin(d.yaw) * Math.cos(p), fy = Math.sin(p), fz = -Math.cos(d.yaw) * Math.cos(p), s = D.fireSpd * .5;
-        for (let i = 0; i < 6; i++) { const rk = (T * 9 + i * 1.7 | 0) % 12; fire.emit(mouth.x, mouth.y, mouth.z, fx * s + rnd(-3, 3), fy * s + rnd(-3, 3), fz * s + rnd(-3, 3), rnd(.5, .8), 1.7 * d.size, rnd(7, 11) * d.size, flameRainbow ? RB0[rk] : DF0, flameRainbow ? RB1[rk] : DF1, 1, { drag: .45, rise: 4 }); }
+        if (Flamme.f) Flamme.strahl(mouth, tmp.set(fx, fy, fz), dt, d.size, s * 1.05, 0, 25 * d.size, 0, 0); else for (let i = 0; i < 6; i++) { const rk = (T * 9 + i * 1.7 | 0) % 12; fire.emit(mouth.x, mouth.y, mouth.z, fx * s + rnd(-3, 3), fy * s + rnd(-3, 3), fz * s + rnd(-3, 3), rnd(.5, .8), 1.7 * d.size, rnd(7, 11) * d.size, flameRainbow ? RB0[rk] : DF0, flameRainbow ? RB1[rk] : DF1, 1, { drag: .45, rise: 4 }); }
       }
     },
     camera(dt) {
       const q = dist[tab], c = tab === 'cloth'; if (c) { dragon.g.visible = false; dragonShadow.material.opacity = 0; }   // freier Blick auf die Kleidung
       const p = c ? rider.pos : dragon.pos, s = c ? 1 : dragon.size, por = innerWidth < innerHeight, k = Math.min(1, dt * 5), first = !cur[3];
       const want = [q[0] * s * (this.lv >= ADULT_LEVEL && (tab === 'skin' || tab === 'back') ? 1.32 : 1) * (por ? c ? 1.1 : 1.32 : 1), q[1] * s, c ? .16 : h]; for (let i = 0; i < 3; i++) cur[i] = first ? want[i] : cur[i] + (want[i] - cur[i]) * k; cur[3] = 1;
-      const an = (c ? rider.yaw + Math.PI + a - .7 : dragon.yaw + a + q[2]), r = cur[0], fx = tab === 'flame' ? -Math.sin(dragon.yaw) * 7 * s : 0, fz = tab === 'flame' ? -Math.cos(dragon.yaw) * 7 * s : 0;
+      const an = (c ? rider.yaw + Math.PI + a - .7 : dragon.yaw + a + q[2]), r = cur[0], fl = tab === 'flame' ? 10 * s : 0, fx = -Math.sin(dragon.yaw) * fl, fz = -Math.cos(dragon.yaw) * fl;
       lookT.set(p.x + fx, p.y + cur[1], p.z + fz); if (first) camT.copy(lookT); camT.lerp(lookT, first ? 1 : k);
       camera.position.set(camT.x + Math.sin(an) * r * Math.cos(cur[2]), camT.y + r * Math.sin(cur[2]), camT.z + Math.cos(an) * r * Math.cos(cur[2]));
       const g = G(camera.position.x, camera.position.z) + .6; if (camera.position.y < g) camera.position.y = g; camera.lookAt(camT);
@@ -125,7 +125,7 @@ Duell.fromHash();
    Vom Startbildschirm geöffnet, holt sich das Spiel nach dem Laden auch die übrigen Modelle. */
 if ('serviceWorker' in navigator && !window.Capacitor && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
   const inst = matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const more = inst ? ['dragon', 'dragon_adult', 'ride_baby', 'ride_adult', 'rider', 'rider_m', 'flame'].map(n => `assets/${n}.glb`).concat(CITY_ORDER.map(c => `assets/karte/${c}.jpg`), WARE.skin.map(w => `assets/skins/${w.id}.jpg`), WARE.cloth.map(w => `assets/skins/c_${w.id}.jpg`)).map(u => new URL(u, location.href).href) : [];
+  const more = inst ? ['dragon', 'dragon_adult', 'ride_baby', 'ride_adult', 'rider', 'rider_m', 'flame'].map(n => `assets/${n}.glb`).concat(CITY_ORDER.map(c => `assets/karte/${c}.jpg`), WARE.skin.map(w => `assets/skins/${w.id}.jpg`), WARE.cloth.map(w => `assets/skins/c_${w.id}.jpg`), WARE.flame.map(w => `assets/skins/f_${w.id}.jpg`)).map(u => new URL(u, location.href).href) : [];
   /* Beim allerersten Besuch lief der Speicher noch nicht mit: alles Geladene nachholen. Mehrmals, weil große Modelle bei langsamem Netz spät fertig werden */
   const fill = async () => { const seen = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin)); for (const u of new Set([location.pathname, ...seen, ...more])) try { if (!await caches.match(u)) await fetch(u); } catch (e) {} };
   for (const t of [6, 20, 60, 180]) setTimeout(fill, t * 1000);
