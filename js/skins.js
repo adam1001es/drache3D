@@ -15,16 +15,28 @@ const saveP = () => { try { localStorage.setItem(PKEY, JSON.stringify(P)); } cat
 const WARE = {
   skin: [
     { id: 'natur', name: 'Natur', cost: 0, sw: ['#8a6a3a', '#d9b27a'] },
-    { id: 'smaragd', name: 'Smaragd', cost: 120, a: 0x1f7a3c, b: 0xbfe07a, g: 0, m: 4, sw: ['#1f7a3c', '#bfe07a'] },
-    { id: 'rubin', name: 'Rubin', cost: 120, a: 0xa3161c, b: 0xf0a35c, g: 0, m: 4, sw: ['#a3161c', '#f0a35c'] },
-    { id: 'saphir', name: 'Saphir', cost: 180, a: 0x1b4fa8, b: 0xa9d4f2, g: 0, m: 4, sw: ['#1b4fa8', '#a9d4f2'] },
-    { id: 'tiger', name: 'Tiger', cost: 240, a: 0xd8721a, b: 0xf6dca0, g: 0x140a06, m: 7, sw: ['#d8721a', '#2a1408'] },
-    { id: 'glut', name: 'Glut', cost: 400, a: 0x1c1412, b: 0x4a2418, g: 0xff5a12, ga: 2.3, m: 1, sw: ['#1c1412', '#ff5a12'] },
-    { id: 'frost', name: 'Frost', cost: 400, a: 0x9cc6dc, b: 0xf2fbff, g: 0x48d4ff, ga: 1.2, m: 1, sw: ['#9cc6dc', '#48d4ff'] },
-    { id: 'gold', name: 'Goldschuppen', cost: 600, a: 0xe0a02a, b: 0xffe9a0, g: 0, m: 2, sw: ['#e0a02a', '#fff0b8'] },
-    { id: 'schatten', name: 'Schatten', cost: 600, a: 0x0c0a14, b: 0x2a1c40, g: 0xa03cff, ga: 2, m: 1, sw: ['#0c0a14', '#a03cff'] },
-    { id: 'perle', name: 'Perlmutt', cost: 800, a: 0xcfc6dc, b: 0xffffff, g: 0, m: 5, sw: ['#f3c6e6', '#a8e6ef'] },
-    { id: 'sterne', name: 'Sternenhimmel', cost: 1000, a: 0x0d1440, b: 0x4a2a80, g: 0xdfe8ff, ga: 2.4, m: 3, sw: ['#0d1440', '#b9c8ff'] }
+    /* eigene Gestalt und eigenes Material: arten.js */
+    { id: 'kristall', name: 'Kristalldrache', cost: 400, art: 1, sw: ['#1c6fc0', '#c9f6ff'] },
+    { id: 'fels', name: 'Felsendrache', cost: 400, art: 1, sw: ['#6d675c', '#7a9a3a'] },
+    { id: 'wald', name: 'Walddrache', cost: 500, art: 1, sw: ['#5a3d22', '#86b52f'] },
+    { id: 'meer', name: 'Meeresdrache', cost: 500, art: 1, sw: ['#0c3f6e', '#e0508f'] },
+    { id: 'klotz', name: 'Klötzchendrache', cost: 600, art: 1, sw: ['#b98a4a', '#6a4a28'] },
+    { id: 'fell', name: 'Schneepelz', cost: 700, art: 1, sw: ['#ffffff', '#9fb0c4'] },
+    { id: 'feder', name: 'Federdrache', cost: 800, art: 1, sw: ['#19b3a6', '#d8306a'] },
+    { id: 'uhr', name: 'Uhrwerkdrache', cost: 900, art: 1, sw: ['#8b929b', '#d9a441'] },
+    { id: 'lava', name: 'Vulkandrache', cost: 1000, art: 1, sw: ['#15100f', '#ff5a12'] },
+    { id: 'knochen', name: 'Knochendrache', cost: 1200, art: 1, sw: ['#e8dfc8', '#19e08c'] },
+    /* nur andere Schuppenfarben */
+    { id: 'smaragd', name: 'Smaragd', cost: 60, a: 0x1f7a3c, b: 0xbfe07a, g: 0, m: 4, sw: ['#1f7a3c', '#bfe07a'] },
+    { id: 'rubin', name: 'Rubin', cost: 60, a: 0xa3161c, b: 0xf0a35c, g: 0, m: 4, sw: ['#a3161c', '#f0a35c'] },
+    { id: 'saphir', name: 'Saphir', cost: 80, a: 0x1b4fa8, b: 0xa9d4f2, g: 0, m: 4, sw: ['#1b4fa8', '#a9d4f2'] },
+    { id: 'tiger', name: 'Tiger', cost: 120, a: 0xd8721a, b: 0xf6dca0, g: 0x140a06, m: 7, sw: ['#d8721a', '#2a1408'] },
+    { id: 'glut', name: 'Glut', cost: 200, a: 0x1c1412, b: 0x4a2418, g: 0xff5a12, ga: 2.3, m: 1, sw: ['#1c1412', '#ff5a12'] },
+    { id: 'frost', name: 'Frost', cost: 200, a: 0x9cc6dc, b: 0xf2fbff, g: 0x48d4ff, ga: 1.2, m: 1, sw: ['#9cc6dc', '#48d4ff'] },
+    { id: 'gold', name: 'Goldschuppen', cost: 300, a: 0xe0a02a, b: 0xffe9a0, g: 0, m: 2, sw: ['#e0a02a', '#fff0b8'] },
+    { id: 'schatten', name: 'Schatten', cost: 300, a: 0x0c0a14, b: 0x2a1c40, g: 0xa03cff, ga: 2, m: 1, sw: ['#0c0a14', '#a03cff'] },
+    { id: 'perle', name: 'Perlmutt', cost: 350, a: 0xcfc6dc, b: 0xffffff, g: 0, m: 5, sw: ['#f3c6e6', '#a8e6ef'] },
+    { id: 'sterne', name: 'Sternenhimmel', cost: 400, a: 0x0d1440, b: 0x4a2a80, g: 0xdfe8ff, ga: 2.4, m: 3, sw: ['#0d1440', '#b9c8ff'] }
   ],
   flame: [
     { id: 'rot', name: 'Drachenrot', cost: 0, c: [[1, .95, .65], [.9, .14, .02], [1, .62, .18]], sw: ['#ffe28a', '#e2300c'] },
@@ -90,13 +102,15 @@ if (skOn > 0.5) {
 }
 `;
 /* in den bestehenden onBeforeCompile der Drachenmodelle einhängen; box: Ausmaße der Geometrie in Ruhestellung */
-const skinPatch = (sh, geom, lea = [1.42, 1.7]) => {
+const skinPatch = (sh, geom, lea = [1.42, 1.7], art = {}) => {
   if (!geom.boundingBox) geom.computeBoundingBox();
-  const b = geom.boundingBox, s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = 1 / Math.max(s.x, s.y, s.z, 1e-6);
-  Object.assign(sh.uniforms, skinU, { skK: { value: new THREE.Vector4(c.x, c.y, c.z, k) }, skL: { value: new THREE.Vector2(lea[0], lea[1]) } });
-  sh.vertexShader = 'uniform vec4 skK;\nvarying vec3 vSk;\nattribute float aLea;\nvarying float vLea;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSk = (position - skK.xyz) * skK.w; vLea = aLea;');
-  sh.fragmentShader = SKIN_FN + sh.fragmentShader
-    .replace('#include <alphatest_fragment>', SKIN_COL + '#include <alphatest_fragment>')
+  const b = geom.boundingBox, s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = (art.k || 1) / Math.max(s.x, s.y, s.z, 1e-6), E = art.eyes || [[9, 9, 9, .01], [9, 9, 9, .01], [9, 9, 9, .01]];
+  Object.assign(sh.uniforms, skinU, { skK: { value: new THREE.Vector4(c.x, c.y, c.z, k) }, skL: { value: new THREE.Vector2(lea[0], lea[1]) }, arE1: { value: new THREE.Vector4(...E[0]) }, arE2: { value: new THREE.Vector4(...E[1]) }, arNo: { value: new THREE.Vector4(...E[2]) } });
+  const dA = '#ifndef ART\n#define ART 0\n#endif\n';
+  sh.vertexShader = dA + 'uniform vec4 skK;\nvarying vec3 vSk;\nattribute float aLea;\nvarying float vLea;\n#if ART > 0\nattribute vec4 aArt; attribute vec4 aFl; varying vec4 vArt; varying vec4 vFl; varying float vNy;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSk = (position - skK.xyz) * skK.w; vLea = aLea;' + ART_VERT);
+  sh.fragmentShader = dA + SKIN_FN + ART_FN + sh.fragmentShader
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + ART_NORM)
+    .replace('#include <alphatest_fragment>', SKIN_COL + ART_COL + '#include <alphatest_fragment>')
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (skRough >= 0.0) roughnessFactor = skRough;\nif (skMetal >= 0.0) metalnessFactor = skMetal;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += skEm;');
 };
@@ -167,7 +181,7 @@ const spineOf = r => {
   return out;
 };
 const dressBack = r => {
-  if (!r || !r.model) return; const w = wareOf('back', P.wear.back);
+  if (!r || !r.model) return; const w = wareOf('back', wearNow.back);
   if (r.backId === w.id) return; r.backId = w.id;
   for (const m of r.backM || []) m.parent && m.parent.remove(m); r.backM = [];
   if (!w.kind) return;
@@ -187,12 +201,14 @@ const dressBack = r => {
 };
 
 /* ---------- Anziehen: übernimmt P.wear (oder eine Vorschau) auf alle Modelle ---------- */
+let wearNow = P.wear;
 const applyWear = (w = P.wear) => {
+  wearNow = w;
   const k = wareOf('skin', w.skin), lin = c => new THREE.Color(c || 0).convertSRGBToLinear();
   skinU.skOn.value = k.a === undefined ? 0 : 1;
   if (k.a !== undefined) { skinU.skA.value.copy(lin(k.a)); skinU.skB.value.copy(lin(k.b)); skinU.skG.value.copy(lin(k.g)).multiplyScalar(k.ga || 1); skinU.skM.value = k.m; }
   const f = wareOf('flame', w.flame); [DF0, DF1, DF0b].forEach((d, i) => { for (let c = 0; c < 3; c++) d[c] = f.c[i][c]; }); flameRainbow = !!f.rainbow; flameU.a.value.setRGB(...DF0); flameU.b.value.setRGB(...DF1);
   const c = wareOf('cloth', w.cloth); clothU.clOn.value = c.h ? 1 : 0; if (c.h) clothU.clH.value.set(...c.h);
-  if (typeof rigs !== 'undefined') { const keep = P.wear.back; P.wear.back = w.back; for (const q in rigs) dressBack(rigs[q]); P.wear.back = keep; }
+  if (typeof rigs !== 'undefined') { for (const q in rigs) { dressBack(rigs[q]); dressArt(rigs[q]); } for (const q in rides) rideArt(q); }
 };
 applyWear();

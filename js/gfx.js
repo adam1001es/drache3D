@@ -151,6 +151,8 @@ const MODELS = {
     wings: [['bone_44', X, -1.2, -1], ['bone_56', X, 1.2, 1], ['bone_44', Y, .25, 0], ['bone_56', Y, -.25, 0]],
     neck: 'bone_1', head: 'tripoHead_2',
     torso: [[0, 2.3, -2.2], [1.8, 2.7, 2.5]], lea: [1.72, 2.05], sat: [1.15, .75, 1.25],
+    neckRoot: 'bone_1', headRoot: 'tripoHead_2', tailRoot: 'tripoTail_0', wingRoots: ['bone_44', 'bone_56', 'bone_93'], horns: [[-1.0, 7.8, -5.45], [1.0, 7.85, -5.5]], eyes: [[-.67, 6.72, -6.48, .3], [.66, 6.73, -6.49, .3]], nose: [0, 6.25, -7.4],
+    crest: { back: { line: ['tripoSpine_2', 'tripoSpine_3', 'tripoSpine_4', 'tripoTail_0', 'tripoTail_1', 'tripoTail_2', 'tripoTail_3', 'tripoTail_4', 'tripoTail_5', 'tripoTail_6', 'tripoTail_7'], n: 15, from: .35 }, neck: { line: ['tripoHead_2', 'tripoHead_1', 'tripoHead_0', 'bone_1'], n: 7, ref: [0, .45, 1], max: 1.6 }, torso: { line: ['bone_1', 'tripoSpine_0', 'tripoSpine_1', 'tripoSpine_2', 'tripoSpine_3', 'tripoSpine_4'], n: 9, max: 2.4 } },
     spine: { line: ['tripoSpine_2', 'tripoSpine_3', 'tripoSpine_4', 'tripoTail_0', 'tripoTail_1', 'tripoTail_2', 'tripoTail_3', 'tripoTail_4', 'tripoTail_5'], n: 9, from: .35 },
     legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
     tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6']
@@ -162,6 +164,8 @@ const MODELS = {
     wings: [['bone_38', Z, .3, 1], ['bone_49', Z, -.3, -1], ['bone_39', Z, -1.0, 0], ['bone_50', Z, 1.0, 0]],
     neck: 'tripoHead_0', head: 'tripoHead_4',
     torso: [[0, 4.2, -3.6], [2.7, 4.2, 4.2]], lea: [1.42, 1.7],
+    neckRoot: 'tripoHead_0', headRoot: 'tripoHead_4', tailRoot: 'bone_78', wingRoots: ['bone_38', 'bone_49'], horns: [[-1.3, 11.55, -8.55], [1.05, 11.55, -8.5]], eyes: [[-.74, 9.97, -9.74, .27], [.48, 10.01, -9.73, .27]], nose: [-.13, 9.2, -10.9],
+    crest: { back: { line: ['tripoSpine_0', 'bone_76', 'bone_77', 'bone_78', 'tripoTail_0', 'bone_80', 'bone_81', 'bone_82', 'bone_83', 'bone_84', 'bone_85', 'bone_86', 'bone_87'], n: 17, from: .5 }, neck: { line: ['tripoHead_4', 'tripoHead_3', 'tripoHead_2', 'tripoHead_1', 'tripoHead_0', 'tripoSpine_2'], n: 9, ref: [0, .35, 1], max: 1.6 }, torso: { line: ['tripoSpine_2', 'tripoSpine_1', 'tripoSpine_0', 'tripoRoot', 'bone_76'], n: 9, max: 2.6 } },
     spine: { line: ['tripoSpine_0', 'bone_76', 'bone_77', 'bone_78', 'tripoTail_0', 'bone_80', 'bone_81', 'bone_82', 'bone_83', 'bone_84'], n: 11, from: .5 },
     legs: ['tripo0_Left_Limb_0', 'bone_25', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
     tail: ['bone_76', 'bone_78', 'tripoTail_0', 'bone_82', 'bone_85']
@@ -208,8 +212,8 @@ const fitModel = (o, m) => {
         sh.vertexShader = 'varying vec3 vWingP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWingP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = 'uniform float wingOnly;\nuniform vec3 wingC;\nuniform vec3 wingR;\nuniform float wingW;\nvarying vec3 vWingP;\n' +
           sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5 && abs(dot(vWingP - wingC, wingR)) < wingW) discard;');
-        skinPatch(sh, c2.geometry, m.lea); stylize(sh, 2.0);
-        c2.material.roughness = Math.max(c2.material.roughness, .85); c2.material.envMapIntensity = .35;
+        skinPatch(sh, c2.geometry, m.lea, { eyes: m.eyeSk }); stylize(sh, 2.0);
+        c2.material.roughness = Math.max(c2.material.roughness, .85); c2.material.envMapIntensity = c2.material.userData.env || .35;
       };
     }
   });
@@ -280,7 +284,7 @@ const loadRig = key => {
     o.traverse(c => { c.userData.model = true; });
     dragon.body.add(o); r.model = o;
     o.traverse(c => { if (c.isBone) { r.bones[c.name] = c; r.rest.set(c, c.quaternion.clone()); } });
-    markLeather(r); dressBack(r);
+    markLeather(r); dressBack(r); dressArt(r);
     const mb = r.bones[m.mouth];
     if (mb) { r.mouthAnchor = new R.Object3D(); mb.add(r.mouthAnchor); }
     const wc = m.walk && g.animations.find(c => m.walk.test(c.name));
@@ -346,7 +350,11 @@ const loadRide = key => {
       let top = -1e9, hz = 0;
       for (const mm of g.children) { const pa = mm.geometry.attributes.position; for (let k = 0; k < pa.count; k++) if (pa.getY(k) > top) { top = pa.getY(k); hz = pa.getZ(k); } }
       const hs = hz < 0 ? -1 : 1, W = (half.x * .42).toFixed(3), LEN = half.z.toFixed(3), F0 = (half.z * m.neck0).toFixed(3), Y0 = (half.y * m.neckY).toFixed(3);
-      r.hs = hs;
+      r.hs = hs; r.key = key; r.half = half; r.skinM = [...g.children];
+      r.bendGL = '\n  transformed.y += max(abs(transformed.x) - ' + W + ', 0.0) * flapA;' +
+        '\n  { float f = transformed.z * ' + hs.toFixed(1) + ' - ' + F0 + '; if (f > 0.0) { float a = bendA * f / ' + LEN + '; float dy = transformed.y - ' + Y0 + ';' +
+        ' float nf = f * cos(a) + dy * sin(a); float ny = -f * sin(a) + dy * cos(a);' +
+        ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }';
       g.position.set(...m.pos); g.rotation.x = m.tilt; g.visible = false;
       for (const mm of g.children) {
         const mat = mm.material;
@@ -355,13 +363,10 @@ const loadRide = key => {
         mat.onBeforeCompile = sh => {
           sh.uniforms.flapA = rideFlap; sh.uniforms.bendA = rideBend;
           sh.vertexShader = 'uniform float flapA;\nuniform float bendA;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n  transformed.y += max(abs(transformed.x) - ' + W + ', 0.0) * flapA;' +
-            '\n  { float f = transformed.z * ' + hs.toFixed(1) + ' - ' + F0 + '; if (f > 0.0) { float a = bendA * f / ' + LEN + '; float dy = transformed.y - ' + Y0 + ';' +
-            ' float nf = f * cos(a) + dy * sin(a); float ny = -f * sin(a) + dy * cos(a);' +
-            ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }');
-          skinPatch(sh, mm.geometry, MODELS[key].lea); stylize(sh, 1.5);
+            '#include <begin_vertex>' + r.bendGL);
+          skinPatch(sh, mm.geometry, MODELS[key].lea.map(v => v + (key === 'dragonAdult' ? .2 : 0)), { k: m.len / MODELS[key].len }); stylize(sh, 1.5);
         };
-        mat.roughness = Math.max(mat.roughness, .85); mat.envMapIntensity = .35;
+        mat.roughness = Math.max(mat.roughness, .85); mat.envMapIntensity = mat.userData.env || .35;
       }
       /* Volle Flügel: das Nahmodell hat nur Flügelansätze – Flughäute mit Fingerknochen setzen an deren Spitzen an */
       {
@@ -388,7 +393,7 @@ const loadRide = key => {
         for (const [a, b] of bone) { const c = new R.CylinderGeometry(S * .018, S * .03, a.distanceTo(b), 6); c.translate(0, a.distanceTo(b) / 2, 0); c.applyMatrix4(new R.Matrix4().makeRotationFromQuaternion(new R.Quaternion().setFromUnitVectors(new R.Vector3(0, 1, 0), b.clone().sub(a).normalize()))); c.translate(a.x, a.y, a.z); bg.push(c); }
         for (const c of bg) { const bm = new R.Mesh(c, boneM); bm.visible = false; bm.userData.model = true; bm.frustumCulled = false; g.add(bm); }
       }
-      dragon.body.add(g); r.g = g;
+      dragon.body.add(g); r.g = g; rideArt(key);
   }).catch(() => {});
 };
 /* true, wenn die Sattel-Ansicht gezeigt wird (dann ist der ganze Drache ausgeblendet) */

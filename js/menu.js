@@ -60,7 +60,7 @@ const Shop = (() => {
   const dist = { skin: [23, 5, 0], back: [20, 6.5, -.25], flame: [30, 6, .9], cloth: [5.2, 1.05, 0] };
   const items = () => {
     nav.innerHTML = KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${WARE_NAME[k]}</button>`).join(''); el.querySelector('.go').innerHTML = svg('coin') + P.gold;
-    its.innerHTML = WARE[tab].map(w => `<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''}"><i style="background:linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
+    its.innerHTML = WARE[tab].map((w, i, l) => `${tab === 'skin' && i && !!w.art !== !!l[i - 1].art ? `<em>${w.art ? 'Eigene Gestalt' : 'Schuppenfarben'}</em>` : ''}<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''} ${tab === 'skin' ? 'pic' : ''}"><i style="background:${tab === 'skin' ? `url(assets/skins/${w.id}.jpg) center/cover` : `linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)`}">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
   };
   const foot = () => {
     const w = wareOf(tab, sel[tab]), ow = owns(tab, w), wr = P.wear[tab] === w.id; nm.textContent = w.name;

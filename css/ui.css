@@ -321,15 +321,18 @@ button.x{width:46px;min-height:46px;height:46px;padding:0;border-radius:50%;font
 .its button.on{box-shadow:inset 0 0 0 2.5px var(--gold);background:rgba(242,193,78,.13)}
 .its i{width:54px;height:54px;border-radius:50%;box-shadow:inset 0 -6px 12px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.22);display:grid;place-items:center}.its u{text-decoration:none;font-size:27px;color:#fff;text-shadow:0 1px 5px #000}
 .its small{display:inline-flex;gap:3px;align-items:center;font-size:14px;font-weight:800;color:var(--gold);min-height:16px}.its small svg{width:15px;height:15px}
-.buy{display:flex;align-items:center;justify-content:space-between;gap:12px}.buy b{font:800 20px Cinzel,serif;color:#ffe2b0}.buy button{padding:12px 20px}
+.its .pic{padding:4px 4px 7px;min-height:138px}.its .pic i{width:100%;height:84px;border-radius:11px;box-shadow:none;place-items:end;padding:0 5px;box-sizing:border-box}
+.its em{grid-column:1/-1;font:800 15px "Alegreya Sans",sans-serif;color:#ffe2b0;opacity:.85;padding:4px 2px 0}
+.buy{display:flex;align-items:center;justify-content:space-between;gap:12px}.buy b{font:800 clamp(16px,4.6vmin,20px)/1.1 Cinzel,serif;color:#ffe2b0}.buy button{padding:12px 18px;white-space:nowrap}
 @media (orientation:portrait){
   .pan{left:0;top:auto;width:auto;height:auto;padding:16px var(--r) calc(var(--b) + 4px) var(--l);background:linear-gradient(0deg,rgba(16,14,24,.96) 78%,rgba(16,14,24,.6));border-radius:22px 22px 0 0}
-  .its{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:92px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;padding-bottom:4px}
+  .its{flex:none;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:auto;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;padding-bottom:4px}
+  .its button{width:92px}.its .pic{width:108px}.its em{grid-column:auto;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;padding:0 2px}
   #menu2 .tile{padding:9px 14px 9px 11px}
   #bossb{top:calc(var(--t) + 108px);width:58vw}
 }
 @media (max-height:520px){
-  .nd{height:92px}.path{gap:8px 0}.its button{min-height:98px;padding:7px 3px 5px}.its i{width:44px;height:44px}.pan{gap:8px}
+  .nd{height:92px}.path{gap:8px 0}.its button{min-height:98px;padding:7px 3px 5px}.its i{width:44px;height:44px}.its .pic i{width:100%;height:66px}.its .pic{min-height:119px;padding:4px 4px 6px}.pan{gap:8px}
   #lvd .ic{display:none}#lvd .card,#lvr .card{padding:14px 22px;width:min(520px,94vw)}.big i,.big i svg{width:46px;height:46px}.big i:nth-child(2){margin-top:-6px}#lvd p,#lvr p,.crit{margin-bottom:8px}.crit{gap:2px;font-size:15px}
   #menu2{margin-top:10px}button.tile{min-height:44px;padding:5px 14px 5px 11px}
 }

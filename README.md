@@ -46,6 +46,7 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 - `js/guide.js`: Zielen und Zielhilfe, Auftrag in drei Zeichen (Auge, Schild, Flamme), Wegmarken, vorgemachte Gesten
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
 - `js/skins.js`: Profil (Gold, Sterne, gekaufte Sachen) und Aussehen von Drache, Flamme und Reiter
+- `js/arten.js`: Drachenarten mit eigener Gestalt und eigenem Material (Kristall, Fels, Wald, Meer, Klötzchen, Fell, Federn, Uhrwerk, Vulkan, Knochen); Vorschaubilder in `assets/skins/`
 - `js/levels.js`: die 60 Levels, Wetter, Ringe, Eier, Drachenduelle, Ablauf und Anzeige im Level
 - `js/duell.js`: Geisterflüge, Herausforderung per Link
 - `js/menu.js`: Levelkarte, Ergebnis, Laden für das Aussehen

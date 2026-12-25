@@ -407,7 +407,7 @@ const Lv = {
   win() {
     if (!this.run || this.over) return; this.over = true; const l = this.run, t = this.doneAt || this.t, hp = S.dhp / D.hp;
     const two = l.k === 'boss' ? hp >= .35 : lvTimed(l) ? t <= lvPar(l, 2) : !this.hunted, three = two && (l.k === 'boss' ? hp >= .65 : lvTimed(l) ? t <= lvPar(l, 3) : this.susp < 60), st = 1 + two + three;
-    const had = P.stars[l.id] || 0; let g = 0; const w = lvGold(l); for (let i = had; i < st; i++) g += w[i]; if (!g) g = 5; P.gold += g; P.stars[l.id] = Math.max(had, st); if (!P.best[l.id] || t < P.best[l.id]) P.best[l.id] = Math.round(t * 10) / 10; saveP(); Geist.finish(l, t);
+    const had = P.stars[l.id] || 0; let g = 0; const w = lvGold(l); for (let i = had; i < st; i++) g += w[i]; if (!g) g = 15; P.gold += g; P.stars[l.id] = Math.max(had, st); if (!P.best[l.id] || t < P.best[l.id]) P.best[l.id] = Math.round(t * 10) / 10; saveP(); Geist.finish(l, t);
     if (mode === 'foot') heroCheer(); S.dhp = Math.max(S.dhp, 1); safeT = T + 99; buzz(60); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => sfx.tone(f, f * 1.01, .35, 'triangle', .1), i * 110));
     setTimeout(() => this.result(l, st, g, t), 700);
   },
