@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel   # die ARM-Macs bei GitHub sind oft ausgebucht
     timeout-minutes: 40
     defaults:
       run:
