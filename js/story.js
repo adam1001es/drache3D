@@ -26,6 +26,7 @@ class Wyrm {
       const { o, map } = cloneSkin(r.model); this.o = o; this.cfg = r.cfg; this.bones = {}; this.rest = [];
       for (const [b, q] of r.rest) { const n = map.get(b); this.bones[b.name] = n; this.rest.push([n, q.clone()]); }
       this.mouth = r.mouthAnchor && map.get(r.mouthAnchor);
+      { const bk = []; o.traverse(c => { if (c.userData.back) bk.push(c); }); for (const c of bk) c.parent.remove(c); }   // Rückenschmuck gehört nur dem eigenen Drachen
       if (r.model.userData.s0) o.scale.setScalar(r.model.userData.s0);
       const tu = this.tint;
       o.traverse(c => {
@@ -279,7 +280,7 @@ const Cine = (() => {
 const FIRST = targets.find(t => t.id === CITY.first) || targets[0];
 /* Lehrstück: am Anfang ist nur der erste Stützpunkt wach, erst danach öffnet sich die Stadt */
 const lessonOn = () => !S.les && !FIRST.dead;
-const awake = t => t === FIRST || !lessonOn();
+const awake = t => Lv.run ? Lv.awake(t) : t === FIRST || !lessonOn();
 const vA1 = new R.Vector3(), vA2 = new R.Vector3();
 const FIRE_V = [.75, .5, 1], FIRE_V1 = [.3, .06, 1];
 /* Aussichtshügel: Reiter und Drache blicken auf den ersten Stützpunkt */
@@ -295,7 +296,7 @@ const Story = (() => {
   /* Stand ohne Bewegung herstellen (Spielstart, Laden, Überspringen) */
   const sync = () => {
     scripted = false;
-    for (const l of linkOf) { const a = !l.t.dead; l.alive = a ? 1 : 0; l.glow = a ? 1 : 0; l.show = 1; l.u.grow.value = 1; l.u.cutT.value = a ? 0 : 99; l.u.cut.value = a ? 0 : 1; l.links.visible = l.tube.visible = a; l.off = !a; l.brk = 0; }
+    for (const l of linkOf) { const a = !l.t.dead && !Lv.run; l.alive = a ? 1 : 0; l.glow = a ? 1 : 0; l.show = 1; l.u.grow.value = 1; l.u.cutT.value = a ? 0 : 99; l.u.cut.value = a ? 0 : 1; l.links.visible = l.tube.visible = a; l.off = !a; l.brk = 0; }
     for (const s of shields) { const a = !s.w.dead && !s.t.dead; s.pow = s.powT = a ? 1 : 0; s.brk = 0; s.u.brk.value = 0; s.ru.cut.value = 0; }
     captive.gone = !!S.won; captive.fly = 0; captive.struggle = 0; captive.gape = 0; captive.bow = .15 + .8 * linkOf.filter(l => l.alive).length / NC;
     captive.g.position.set(prison.x, prison.y + .3 + 1.55 * captive.scale, prison.z); captive.g.rotation.set(0, captive.yaw, 0); captive.g.scale.setScalar(captive.scale);
@@ -368,7 +369,8 @@ const Story = (() => {
     }
     captive.pose(dt); if (irons.visible) layLinks();
     /* Der zuletzt befreite Drache kreist als Freund über dem Hügel */
-    if (friend.w && friend.w.ready) { const g = friend.w.g, a = (friend.t += dt) * .17, R0 = 150, x = CITY.look[0] + Math.cos(a) * R0, z = CITY.look[1] + Math.sin(a) * R0; g.position.set(x, CITY.look[2] + G(CITY.look[0], CITY.look[1]) + 62 + Math.sin(a * 3) * 8, z); g.rotation.set(0, Math.atan2(Math.sin(a), -Math.cos(a)), -.3, 'YXZ'); friend.w.fly = 1; g.visible = camera.position.distanceTo(g.position) < 620; friend.w.pose(dt); }
+    if (friend.w && friend.w.ready && Lv.run) friend.w.g.visible = false;
+    else if (friend.w && friend.w.ready) { const g = friend.w.g, a = (friend.t += dt) * .17, R0 = 150, x = CITY.look[0] + Math.cos(a) * R0, z = CITY.look[1] + Math.sin(a) * R0; g.position.set(x, CITY.look[2] + G(CITY.look[0], CITY.look[1]) + 62 + Math.sin(a * 3) * 8, z); g.rotation.set(0, Math.atan2(Math.sin(a), -Math.cos(a)), -.3, 'YXZ'); friend.w.fly = 1; g.visible = camera.position.distanceTo(g.position) < 620; friend.w.pose(dt); }
   };
 
   /* ---------- Vorspann: der Orden legt den Drachen in Ketten ---------- */

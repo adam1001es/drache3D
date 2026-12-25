@@ -4,6 +4,8 @@
 const CITY_ORDER = ['istanbul', 'athen', 'wien', 'paris', 'tokio'];
 const CITY_ID = (() => {
   try {
+    const lv = (sessionStorage.getItem('drache3d-level') || '').split('-')[0];   // Level in einer anderen Stadt
+    if (CITY_ORDER.includes(lv)) return lv;
     const q = new URLSearchParams(location.search).get('stadt');
     if (q && CITY_ORDER.includes(q)) return q;
     const s = JSON.parse(localStorage.getItem('drache3d-istanbul-v1') || 'null');

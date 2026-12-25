@@ -325,9 +325,11 @@ const wards = [];
   });
 }
 const wardDownLook = w => {
+  if (w.down) return; w.down = true;
   w.g.rotation.z = .5; w.g.position.y -= 1.2;
-  w.g.traverse(c => { if (c.isMesh) c.material = M.burnt; });
+  w.g.traverse(c => { if (c.isMesh) { c.userData.m0 = c.userData.m0 || c.material; c.material = M.burnt; } });
 };
+const wardUpLook = w => { if (!w.down) return; w.down = false; w.g.rotation.z = 0; w.g.position.y += 1.2; w.g.traverse(c => { if (c.isMesh && c.userData.m0) c.material = c.userData.m0; }); };
 /* Sperrkette (nur wo die Stadt eine hat) */
 const chain = (() => {
   if (!CITY.chain) return { position: { y: 0 } };
@@ -347,7 +349,8 @@ const placeGuns = (t, era) => {
     t.guns.push({ m, x: t.x + ox, y: t.base + oy + 1.5, z: t.z + oz, hp: 70, cd: rnd(.5, 3), dead: false, t });
   }
 };
-const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.material === bannerMat) c.visible = false; else if (c.isMesh && c.material !== M.glow) c.material = M.burnt; else if (c.isMesh) c.visible = false; }); };
+const burnTarget = t => { t.g.traverse(c => { if (c.isMesh && !c.userData.m0) c.userData.m0 = c.material; if (c.isMesh && c.material === bannerMat) c.visible = false; else if (c.isMesh && c.material !== M.glow) c.material = M.burnt; else if (c.isMesh) c.visible = false; }); };
+const unburnTarget = t => { t.g.traverse(c => { if (c.isMesh && c.userData.m0) { c.material = c.userData.m0; c.visible = true; } }); };
 
 /* ---------- Schiffe ---------- */
 const ships = [];

@@ -15,7 +15,7 @@ void main(){
   float body=(1.-d*d)*1.25+(nn-.5)*1.9;
   float a=smoothstep(t*.95+.05,t*.95+.42,body);
   float hot=smoothstep(.55,1.5,body-t*.7);
-  vec3 c=pow(vC.rgb,vec3(2.2));c=mix(c*vec3(1.,.72,.5),c*1.25+vec3(.5,.26,.05)*(1.-t),hot);
+  vec3 c=pow(vC.rgb,vec3(2.2));float w=smoothstep(-.05,.22,vC.r-vC.b);c=mix(c*mix(vec3(.82),vec3(1.,.72,.5),w),c*1.25+mix(c*.55+vec3(.08),vec3(.5,.26,.05),w)*(1.-t),hot);
   gl_FragColor=vec4(c*1.6,vC.a*a*.46);
 #else
   float body=(1.-d*d)*1.1+(nn-.5)*1.5;

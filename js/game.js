@@ -37,8 +37,9 @@ const SAVE = 'drache3d-istanbul-v1';
 const lvl = (xp, base) => { let L = 1; while (L < 10 && xp >= base * L * (L + 1) / 2) L++; return L; };
 const lvlFrac = (xp, base) => { const L = lvl(xp, base); if (L >= 10) return 1; const a = base * (L - 1) * L / 2, b = base * L * (L + 1) / 2; return (xp - a) / (b - a); };
 const dStats = L => ({ hp: 90 + L * 30, st: 75 + L * 20, fire: 60 + L * 14, speed: 34 + L * 3.5, fireSpd: 64 + L * 8, fireDmg: (.6 + L * .15) * (1 + .25 * ((typeof S !== 'undefined' && S.upFire) || 0)), size: .6 + L * .07, armor: (L >= 5 ? .3 : 0) + .12 * ((typeof S !== 'undefined' && S.upArmor) || 0) });
+/* Gold liegt im Profil (skins.js) und gilt überall: Abenteuer, Levels, Laden */
 const fresh = () => ({
-  gold: 40, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
+  get gold() { return P.gold; }, set gold(v) { P.gold = Math.max(0, Math.round(v)); }, rxp: 0, dxp: 0, dhp: 1e9, dst: 1e9, dfire: 1e9, wounded: 0,
   city: CITY.id, era: CITY.era, eraP: 0, alarm: 0, dayT: .396, day: 1, faceKnown: false, disguise: 0,
   helper: null, informantAway: 0, roarCd: 0, won: false,
   susp: 0, hunted: false, huntLost: 0,
@@ -54,8 +55,9 @@ const dL = () => lvl(S.dxp, 80), rL = () => lvl(S.rxp, 50);
 const atLair = p => Math.hypot(p.x - LM.lair[0], p.z - LM.lair[1]) < 40;
 
 let leaving = false;
+const earn = n => { if (!Lv.run) S.gold += n; };
 const save = () => {
-  if (leaving || mode === 'cine') return;
+  saveP(); if (leaving || mode === 'cine' || mode === 'menu' || Lv.run) return;
   try {
     const o = Object.assign({}, S, { susp: 0, hunted: false });
     o.tg = {}; for (const t of targets) o.tg[t.id] = { hp: t.hp, revealed: t.revealed, weak: t.weak, dead: t.dead };
@@ -105,6 +107,7 @@ const message = (title, text, btn, fn) => {
 
 /* ---------- Spielfunktionen ---------- */
 const addXP = (who, n) => {
+  if (Lv.run) return;   // im Level ist die Drachenstufe fest
   if (who === 'd') {
     const L0 = dL(); S.dxp += n; const L = dL();
     if (L > L0) {
@@ -126,7 +129,7 @@ const reveal = (t, weak, how) => {
 const hurtDragon = dmg => {
   if (MO()) MO().flash(ui.bhp);
   if (mode !== 'fly' || T < safeT) return;
-  S.dhp -= dmg * (1 - D.armor) * (lessonOn() ? .35 : 1); if (lessonOn()) S.dhp = Math.max(S.dhp, D.hp * .15);   // im Lehrstück wird niemand abgeschossen
+  S.dhp -= dmg * (1 - D.armor) * (lessonOn() ? .35 : Lv.run ? .8 : 1); if (lessonOn()) S.dhp = Math.max(S.dhp, D.hp * .15);   // im Lehrstück wird niemand abgeschossen
   shake = Math.max(shake, .5); hurtFlash = .4;
   sfx.boom(.5, 900, .35);
   if (S.dhp <= 0) crash();
@@ -155,6 +158,7 @@ const crash = () => {
 };
 let crashT = 0;
 const wakeAtLair = (text, title) => {
+  if (Lv.run) { Lv.lose('Dein Drache ist abgestürzt.'); return; }
   const [x, z] = LM.lair;
   dragon.pos.set(x + 6, G(x + 6, z), z); dragon.state = 'landed'; dragon.yaw = 0; dragon.pitch = dragon.roll = 0;
   rider.pos.set(x + 1, G(x + 1, z + 7), z + 7);
@@ -164,6 +168,7 @@ const wakeAtLair = (text, title) => {
   message(title, text, 'Weiter', () => { mode = 'foot'; save(); });
 };
 const captured = () => {
+  if (Lv.run) { grabT = 0; Lv.lose('Eine Wache hat dich erwischt.'); return; }
   const lost = Math.min(10, S.gold); S.gold -= lost; S.alarm = Math.min(S.alarm, 20); grabT = 0;
   sfx.tone(200, 60, 1, 'square', .12);
   wakeAtLair('Eine Wache hat dich in ihrer Staubwolke gesehen. Geh außen um den Staub herum. Wird er orange: raus da! Wird er rot: lauf oder ruf deinen Drachen.', 'Erwischt!');
@@ -179,11 +184,11 @@ const mount = () => {
   sfx.tone(120, 240, .5, 'sawtooth', .08); buzz(25);
 };
 /* Landen: ein Druck genügt, der Drache sinkt selbst sanft bis zum Boden oder aufs Dach */
-const canLand = () => surfaceH(dragon.pos.x, dragon.pos.z) > .8;
+const canLand = () => surfaceH(dragon.pos.x, dragon.pos.z) > .8 && !Lv.noLand();
 const startLanding = () => {
   const d = dragon;
   if (d.landing) { d.landing = false; return; }
-  if (!canLand()) { toast('Über Wasser kannst du nicht landen'); return; }
+  if (!canLand()) { toast(Lv.noLand() ? 'Zu laut! Lande weiter weg' : 'Über Wasser kannst du nicht landen'); return; }
   d.landing = true; d.trick = null;
 };
 const dismount = () => {
@@ -200,6 +205,7 @@ const dismount = () => {
   if (cityD(d.pos.x, d.pos.z) > .15) log('Dein Drache steht mitten in der Stadt. Das bleibt nicht unbemerkt.');
 };
 const callDragon = () => {
+  if (Lv.run && Lv.run.k === 'eggs') { toast('Hier geht es nur zu Fuß'); return; }
   if (dragon.state === 'coming') return;
   if (dragon.state !== 'landed') return;
   if (S.wounded > 0) { toast(`Dein Drache ist verletzt (${Math.ceil(S.wounded)} s Ruhe)`); return; }
@@ -216,11 +222,11 @@ const findContext = () => {
   }
   if (mode !== 'foot' || sab) return null;
   const p = rider.pos;
-  if (Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) return { label: 'Handeln', icon: 'talk', fn: shop };
-  if (S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) return { label: 'Reden', icon: 'talk', fn: spy };
+  if (!Lv.run && Math.hypot(p.x - merchant.x, p.z - merchant.z) < 6) return { label: 'Handeln', icon: 'talk', fn: bazaar };
+  if (!Lv.run && S.informantAway <= 0 && Math.hypot(p.x - informant.x, p.z - informant.z) < 6) return { label: 'Reden', icon: 'talk', fn: spy };
   const w = nearWard(p); if (w) return { label: 'Ausschalten', icon: 'shield', fn: () => { sab = { w, t: 0 }; log(`Du machst dich an der ${w.name} zu schaffen …`); } };
   if (dragon.state === 'landed' && nearDragon(p) && !(S.wounded > 0)) return { label: 'Aufsteigen', icon: 'mount', fn: mount };
-  if (atLair(p)) return { label: 'Rasten', icon: 'rest', fn: rest };
+  if (!Lv.run && atLair(p)) return { label: 'Rasten', icon: 'rest', fn: rest };
   return null;
 };
 const interact = () => { const c = findContext(); if (c) c.fn(); else if (mode === 'fly') toast('Hier kannst du nicht landen'); };
@@ -230,12 +236,13 @@ const nearWard = p => wards.find(w => !w.dead && !w.t.dead && Math.min(Math.hypo
 const wardDown = w => {
   w.dead = true; S.wd = S.wd || {}; S.wd[w.t.id] = true; wardDownLook(w); Story.shatter(w); goal.t = 0;
   burst(w.x, G(w.x, w.z) + 3, w.z, 24, 12, false); sfx.boom(.7, 700, .7);
-  S.gold += 30; addXP('r', 35); S.alarm = clamp(S.alarm + 6, 0, 100);
+  earn(30); addXP('r', 35); S.alarm = clamp(S.alarm + 6, 0, 100);
+  if (Lv.run) { if (Lv.run.k === 'stealth') Lv.point('Kristall aus'); return; }
   if (!w.t.revealed) reveal(w.t, false, 'Bei der Sabotage erfahren');
   log(`${w.name} zerstört: ${w.t.name} ist jetzt verwundbar.${w.kind === 'glocke' ? ' Die Stadt wird nicht mehr so schnell gewarnt.' : w.kind === 'netz' ? ' Keine Netze mehr von dort.' : ' Die schwere Harpune schweigt.'}`);
   save();
 };
-const shop = () => dialog(CITY.shop, `„Feine Ware, Fremder. Und keine Fragen.“ Du hast ${S.gold} Gold.`, [
+const bazaar = () => dialog(CITY.shop, `„Feine Ware, Fremder. Und keine Fragen.“ Du hast ${S.gold} Gold.`, [
   { label: 'Verkleidung (20 Gold)', off: S.gold < 20, keep: 1, fn: () => { S.gold -= 20; S.disguise = 240; addXP('r', 5); log('Verkleidet: Die Wachen beachten dich kaum (4 Minuten).'); } },
   { label: 'Drachenfutter (15 Gold)', off: S.gold < 15, keep: 1, fn: () => { S.gold -= 15; S.dhp = Math.min(D.hp, S.dhp + D.hp * .5); S.wounded = 0; log('Drachenfutter gekauft: Dein Drache ist wieder bei Kräften.'); } },
   { label: `Feuerdrüse stärken (${60 + S.upFire * 40} Gold) · Stufe ${S.upFire}/3`, off: S.gold < 60 + S.upFire * 40 || S.upFire >= 3, keep: 1, fn: () => { S.gold -= 60 + S.upFire * 40; S.upFire++; D = dStats(dL()); log('Feuerdrüse gestärkt: Dein Feuer brennt heißer.'); } },
@@ -265,7 +272,7 @@ let flameProto = null;
 loadModelFile('assets/flame').then(gl => {
   const o = gl.scene, bb = new R.Box3().setFromObject(o), sz = bb.getSize(new R.Vector3()), c = bb.getCenter(new R.Vector3());
   o.position.sub(c); const g = new R.Group(); g.add(o); g.scale.setScalar(7 / Math.max(sz.x, sz.y, sz.z));
-  o.traverse(n => { if (n.isMesh) { const m = n.material; m.emissive = new R.Color(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = 1.3; m.roughness = 1; m.metalness = 0; m.envMapIntensity = 0; n.castShadow = false; n.frustumCulled = false; } });
+  o.traverse(n => { if (n.isMesh) { const m = n.material; m.emissive = new R.Color(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = 1.3; m.roughness = 1; m.metalness = 0; m.envMapIntensity = 0; m.onBeforeCompile = sh => { sh.uniforms.fA = flameU.a; sh.uniforms.fB = flameU.b; sh.fragmentShader = 'uniform vec3 fA; uniform vec3 fB;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float l = dot(totalEmissiveRadiance, vec3(.4, .5, .1)); totalEmissiveRadiance = mix(fB, fA, smoothstep(.1, 1.1, l)) * (.25 + l * 1.7); diffuseColor.rgb *= 0.0; }'); }; n.castShadow = false; n.frustumCulled = false; } });
   flameProto = g;
 }).catch(() => {});
 const UPV = new R.Vector3(0, 1, 0);
@@ -298,10 +305,11 @@ const explode = (p, r, dmg) => {
   for (const t of targets) if (!t.dead && Math.hypot(p.x - t.x, p.z - t.z) < r + t.d.r && p.y < t.base + t.d.h + r) damageTarget(t, dmg);
   for (const t of targets) for (const g of t.guns) if (!g.dead && Math.hypot(p.x - g.x, p.y - g.y, p.z - g.z) < r) killGun(g);
   for (const s of ships) if (!s.dead && Math.hypot(p.x - s.x, p.z - s.z) < r + 8) damageShip(s, dmg);
+  if (Lv.run) Lv.blast(p, r, dmg);
   for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, q = houseAt(p.x + Math.cos(a) * r * .6 * (k % 2 + .5), p.z + Math.sin(a) * r * .6 * (k % 2 + .5)); if (q && !q.house.dead) igniteHouse(q.house); }
 };
 const damageTarget = (t, dmg) => {
-  if (t.dead) return;
+  if (t.dead || Lv.run && (!Lv.tg.includes(t) || Lv.run.k === 'stealth' || Lv.fin)) return;
   if (!t.revealed) reveal(t, false, 'Im Kampf entdeckt');
   const warded = t.ward && !t.ward.dead;
   if (warded) return;   // die Kuppel hält alles ab
@@ -312,7 +320,8 @@ const destroyTarget = t => {
   t.dead = true; t.hp = 0;
   for (const g of t.guns) scene.remove(g.m); t.guns = [];
   burnTarget(t); burst(t.x, t.base + t.d.h * .6, t.z, 90, 45, true); sfx.boom(1, 600, 2); shake = 1;
-  S.gold += 60; addXP('d', 150); S.alarm = clamp(S.alarm + 25, 0, 100);
+  if (Lv.run) { Lv.point(Lv.n + 1 < Lv.total ? 'Noch ' + (Lv.total - Lv.n - 1) : ''); return; }
+  earn(60); addXP('d', 150); S.alarm = clamp(S.alarm + 25, 0, 100);
   if (mode === 'foot') heroCheer(); else S.cheer = true;
   log(`${t.name} zerstört. +60 Gold.`);
   if (CITY.chain && t.id.startsWith('chain') && targets.filter(x => x.id.startsWith('chain')).every(x => x.dead)) log(CITY.notes.chain);
@@ -329,7 +338,7 @@ const killGun = g => {
 };
 const damageShip = (s, dmg) => {
   s.hp -= dmg; s.burn = 2;
-  if (s.hp <= 0 && !s.dead) { s.dead = 1; S.gold += 30; addXP('d', 40); S.eraP = Math.max(0, S.eraP - .05); burst(s.x, 4, s.z, 40, 25, true); sfx.boom(.8, 500, 1.5); log('Versorgungsschiff versenkt: +30 Gold, die Aufrüstung stockt.'); }
+  if (s.hp <= 0 && !s.dead) { s.dead = 1; if (Lv.run) { burst(s.x, 4, s.z, 40, 25, true); sfx.boom(.8, 500, 1.5); if (s.lv) Lv.point(); return; } earn(30); addXP('d', 40); S.eraP = Math.max(0, S.eraP - .05); burst(s.x, 4, s.z, 40, 25, true); sfx.boom(.8, 500, 1.5); log('Versorgungsschiff versenkt: +30 Gold, die Aufrüstung stockt.'); }
 };
 
 /* ---------- Geschosse der Stadt ---------- */
@@ -462,6 +471,7 @@ const winDialog = () => {
 /* played: in dieser Sitzung läuft schon ein Spiel; Weiterspielen kehrt dorthin zurück, ein neues lädt die Stadt frisch */
 let played = false;
 const startGame = cont => {
+  P.hero = cont ? P.hero : newHero;
   if (cont && played) { mode = dragon.state === 'ridden' ? 'fly' : 'foot'; show(ui.menu, 0); show(ui.hud, 1); return; }
   sfx.init();
   // Handy/Tablet: Vollbild, wo der Browser es erlaubt (Android; auf dem iPhone über „Zum Home-Bildschirm“)
@@ -470,7 +480,9 @@ const startGame = cont => {
   if (cont) {
     try {
       const o = JSON.parse(localStorage.getItem(SAVE));
-      S = Object.assign(fresh(), o); S.alarm = Math.min(S.alarm, 40); S.faceKnown = false;
+      /* nach einem Level in einer anderen Stadt: erst die Stadt des Abenteuers laden */
+      if ((o.city || 'istanbul') !== CITY.id && !new URLSearchParams(location.search).get('stadt')) { leaving = true; sessionStorage.setItem('drache3d-cont', '1'); location.href = location.pathname; return; }
+      delete o.gold; S = Object.assign(fresh(), o); P.hero = S.hero || 'f'; S.alarm = Math.min(S.alarm, 40); S.faceKnown = false;
       if (!o.v && Object.values(o.tg || {}).some(q => q.dead || q.revealed)) S.les = true;   // älterer Spielstand mit Fortschritt: kein Lehrstück mehr
       dragon.pos.set(o.dpos[0], 0, o.dpos[1]); rider.pos.set(o.rpos[0], 0, o.rpos[1]);
     } catch (e) { S = fresh(); cont = false; }
@@ -518,12 +530,12 @@ heroRow.innerHTML = '<button data-h="f">Als Heldin</button><button data-h="m">Al
 menuRow.after(heroRow);
 heroRow.onclick = e => {
   const h = e.target.dataset && e.target.dataset.h; if (h === undefined) return;
-  if (!h) { heroRow.hidden = true; menuRow.hidden = false; return; }
+  if (!h) { heroRow.hidden = true; menuRow.hidden = $('menu2').hidden = false; return; }
   newHero = h;
   // Figur erst starten, wenn ihr 3D-Modell geladen ist
   const btn = e.target, txt = btn.textContent; btn.textContent = 'Lädt …'; heroRow.style.pointerEvents = 'none';
   Promise.all([loadHero(h), captiveReady()]).then(() => {
-    btn.textContent = txt; heroRow.style.pointerEvents = ''; heroRow.hidden = true; menuRow.hidden = false;
+    btn.textContent = txt; heroRow.style.pointerEvents = ''; heroRow.hidden = true; menuRow.hidden = $('menu2').hidden = false;
     startGame(false);
   });
 };
@@ -541,11 +553,13 @@ heroRow.onclick = e => {
   Promise.all(jobs).then(() => {
     clearInterval(tick); st.remove(); btns.forEach(b => { b.disabled = false; });
     captive.load(); loadHero(hero === 'f' ? 'm' : 'f'); loadRide('dragonAdult');
-    let nh = null; try { nh = sessionStorage.getItem('drache3d-new'); sessionStorage.removeItem('drache3d-new'); } catch (e) {}
+    let nh = null, lv = null, go = null; try { nh = sessionStorage.getItem('drache3d-new'); lv = sessionStorage.getItem('drache3d-level'); go = sessionStorage.getItem('drache3d-cont'); for (const k of ['new', 'level', 'cont']) sessionStorage.removeItem('drache3d-' + k); } catch (e) {}
+    lv = lv && LV_ALL.find(l => l.id === lv && l.city === CITY.id); if (lv) { Lv.go(lv); return; }
+    if (go && hasSave()) { startGame(true); return; }
     if (nh) { newHero = nh; Promise.all([loadHero(nh), captiveReady()]).then(() => startGame(false)); }
   });
 })();
-ui.bNew.onclick = () => { menuRow.hidden = true; heroRow.hidden = false; };
+ui.bNew.onclick = () => { menuRow.hidden = $('menu2').hidden = true; heroRow.hidden = false; };
 addEventListener('pointerdown', () => { if (sfx.ac) sfx.ac.resume(); });
 $('msub').textContent = `${CITY.name} · ${['Die erste', 'Die zweite', 'Die dritte', 'Die vierte', 'Die letzte'][CITY_ORDER.indexOf(CITY.id)]} Stadt`;
 try { if (sessionStorage.getItem('drache3d-go')) { sessionStorage.removeItem('drache3d-go'); ui.bCont.textContent = `Ankunft in ${CITY.name}`; } } catch (e) {}
@@ -554,12 +568,15 @@ const togglePause = () => {
   if (mode === 'menu') return;
   paused = !paused; if (paused) { releaseAll(); freeMouse(); } show(ui.pause, paused);
   const tr = $('travel'), N = CITY.next && CITIES[CITY.next];
-  tr.hidden = !(paused && S.won && N); if (N) { tr.textContent = `Nach ${N.name} reisen`; tr.onclick = () => { save(); travelTo(CITY.next); }; }
-  if (paused) $('pinfo').innerHTML = [ui.dl.textContent, ui.rl.textContent, ui.gold.textContent, ui.city.textContent + ' · ' + ui.clock.textContent, ui.found.textContent].map(t => `<div>${t}</div>`).join('');
+  $('again').hidden = !Lv.run; $('toMenu').textContent = Lv.run ? 'Levelkarte' : 'Hauptmenü'; $('pause').querySelector('h2').textContent = Lv.run ? Lv.run.n : 'Pause';
+  tr.hidden = !(paused && S.won && N && !Lv.run); if (N) { tr.textContent = `Nach ${N.name} reisen`; tr.onclick = () => { save(); travelTo(CITY.next); }; }
+  if (paused && Lv.run) $('pinfo').innerHTML = lvUi.crit(Lv.run);
+  else if (paused) $('pinfo').innerHTML = [ui.dl.textContent, ui.rl.textContent, ui.gold.textContent, ui.city.textContent + ' · ' + ui.clock.textContent, ui.found.textContent].map(t => `<div>${t}</div>`).join('');
   if (paused) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); save(); }
 };
 $('resume').onclick = togglePause;
-$('toMenu').onclick = () => { save(); paused = false; show(ui.pause, 0); show(ui.hud, 0); show(ui.menu, 1); mode = 'menu'; ui.bCont.hidden = !hasSave(); };
+$('again').onclick = () => { const l = Lv.run; if (l) { paused = false; show(ui.pause, 0); Lv.begin(l); } };
+$('toMenu').onclick = () => { if (Lv.run) { Lv.quit(); lvUi.refresh(); lvUi.open(); return; } save(); lvUi.refresh(); paused = false; show(ui.pause, 0); show(ui.hud, 0); show(ui.menu, 1); mode = 'menu'; ui.bCont.hidden = !hasSave(); };
 $('mapX').onclick = toggleMap;
 const toggleMute = () => { sfx.on = !sfx.on; if (!sfx.on) { sfx.set(sfx.fireG, 0); sfx.set(sfx.windG, 0); sfx.set(sfx.seaG, 0); } };
 ui.mini.onclick = () => onPress('KeyM');
@@ -581,7 +598,7 @@ let last = performance.now(), T = 0, saveT = 10, obsP = 0, obsTarget = null;
 let lastNight = 0;
 const updateTime = dt => {
   S.dayT += dt / 1800 * (lastNight > .5 ? 2.5 : 1); if (S.dayT >= 1) { S.dayT -= 1; S.day++; }
-  const L = setSky(S.dayT); lastNight = L.night;
+  const L = setSky(S.dayT); lastNight = L.night; Weather.sky(L.night);
   const h = (6 + S.dayT * 24) % 24;
   ui.clock.textContent = `Tag ${S.day} · ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}${L.night > .5 ? ' · Nacht' : ''}`;
   return L;
@@ -692,6 +709,7 @@ const updateFoot = dt => {
     if (seen > 0) {
       let f = 21 * seen * (run ? 1.3 : 1) * (observing ? 1.3 : 1) * (sab ? 1.4 : 1) * (S.disguise > 0 ? .3 : 1) * (1 + S.alarm / 250) * Math.max(.4, 1 - (rL() - 1) * .07);
       if (cityD(p.x, p.z) < .05) f *= .4;
+      if (Lv.run) f *= Lv.run.k === 'burn' ? .5 : .75;
       S.susp += f * dt;
     } else S.susp -= dt * 16;
     S.susp = clamp(S.susp, 0, 100);
@@ -762,7 +780,7 @@ const updateFly = dt => {
   if (back) sp = -D.speed * .38 * m;
   if (d.net > 0) { d.net -= dt; sp *= .5; S.dst = Math.max(0, S.dst - dt * 3); }
   vT.set(-Math.sin(yawT) * Math.cos(th) * sp, back ? 0 : Math.sin(th) * sp, -Math.cos(yawT) * Math.cos(th) * sp);
-  vT.y += lift * (13 + D.speed * .2);
+  vT.y += lift * (13 + D.speed * .2); if (Weather.k && !d.landing) vT.add(Weather.wind);
   if (d.lift > 0) { d.lift -= dt; vT.y = Math.max(vT.y, 11); }
   const clear = 2.2 * D.size;
   const sH = surfaceH(d.pos.x, d.pos.z), hgt = d.pos.y - sH;
@@ -850,9 +868,9 @@ const updateFly = dt => {
     if (fp) { camera.localToWorld(mouth.set(0, Math.tan(camera.fov * Math.PI / 360) * 16 * -.12, -16)); fdir.copy(aim.p).sub(mouth); if (fdir.dot(aim.dir) < 4) fdir.copy(aim.dir); fdir.normalize(); }
     const n = (coarse ? 11 : 14) + (fp ? 5 : 0), along = Math.max(0, d.vel.dot(fdir));
     for (let i = 0; i < n; i++) {
-      const s = D.fireSpd * 1.5 + rnd(0, 25) + along;
+      const rk = (T * 9 + i * .6 | 0) % 12, s = D.fireSpd * 1.5 + rnd(0, 25) + along;
       const vx = fdir.x * s + rnd(-7, 7), vy = fdir.y * s + rnd(-7, 7), vz = fdir.z * s + rnd(-7, 7), o = rnd(0, .04);
-      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fp ? 1.1 : .82), (fp ? 2.2 : 2.6) * D.size, rnd(15, 24) * D.size * (fp ? 1.3 : 1), fp ? F0b : F0, F1, 1, { drag: .45, rise: 6, dmg: i < 11 && Math.random() < dt * 30 ? 1 : 0 });
+      fire.emit(mouth.x + vx * o, mouth.y + vy * o, mouth.z + vz * o, vx, vy, vz, rnd(.6, .95) * (fp ? 1.1 : .82), (fp ? 2.2 : 2.6) * D.size, rnd(15, 24) * D.size * (fp ? 1.3 : 1), flameRainbow ? RB0[rk] : fp ? DF0b : DF0, flameRainbow ? RB1[rk] : DF1, 1, { drag: .45, rise: 6, dmg: i < 11 && Math.random() < dt * 30 ? 1 : 0 });
     }
   }
   sfx.set(sfx.fireG, firing ? .5 : 0);
@@ -918,8 +936,8 @@ const dragonAI = dt => {
 
 const animateDragon = (dt, firing) => {
   const d = dragon, b = d.body;
-  D = dStats(dL()); d.size = lerp(d.size, D.size, Math.min(1, dt * 2)); b.scale.setScalar(d.size);
-  setDragonStage(dL());
+  const L0 = Shop.on ? Shop.lv : dL(); D = dStats(L0); d.size = lerp(d.size, D.size, Math.min(1, dt * 2)); b.scale.setScalar(d.size);
+  setDragonStage(L0);
   const flying = d.state !== 'landed' && d.state !== 'crashed';
   d.fold += ((flying ? 0 : 1) - d.fold) * Math.min(1, dt * 3);
   const gliding = d.pitch < -.25 && flying, climbing = d.pitch > .15;
@@ -1217,21 +1235,23 @@ const netDragon = () => {
   if (T < safeT) return;
   const d = dragon; d.net = 4.5; d.netHits = (d.netHits || 0) + 1; d.netHitT = 14;
   shake = Math.max(shake, .6); sfx.tone(300, 120, .5, 'sawtooth', .1);
+  if (d.netHits >= 3 && Lv.run) { d.netHits = 0; hurtDragon(D.hp * .2); toast('Weiche den Netzen aus!', 2); return; }   // im Level kein sofortiger Absturz
   if (d.netHits >= 3 && !lessonOn()) { d.netHits = 0; toast('Die Netze reißen deinen Drachen zu Boden!', 3); log('Zu viele Netze: Dein Drache stürzt ab. Sabotiere die Drachennetze vorher zu Fuß.'); crash(); return; }
   toast(`Im Netz! (${d.netHits}/3) – Raus aus der Stadt!`, 2);
 };
 const balloons = [], balloonMat = mat(0x4a2f66, { emissive: 0x14081e }), stripeMat = mat(0xc8191a);
-const spawnBalloon = () => {
+const spawnBalloon = (x, y, z) => {
   const alive = targets.filter(t => !t.dead); if (!alive.length) return;
   const t = pick(alive), g = new R.Group();
   part(g, geo.sph, balloonMat, 0, 9, 0, 5, 6.5, 5); part(g, geo.sph, stripeMat, 0, 9, 0, 5.1, 1.2, 5.1);
   part(g, geo.boxB, M.wood, 0, 0, 0, 2.2, 1.6, 2.2); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) part(g, geo.cyl8, M.dark, x, 1.6, z, .06, 3.4, .06);
   L1(g); scene.add(g);
   const b = { g, x: t.x + rnd(-30, 30), z: t.z + rnd(-30, 30), y: t.base + 8, top: t.base + rnd(70, 105), hp: 30 * CITY.hpMul, cd: rnd(2, 4), dead: false, fall: 0, ph: rnd(0, 6) };
-  g.position.set(b.x, b.y, b.z); balloons.push(b);
+  if (x !== undefined) { b.x = x; b.z = z; b.top = y; b.y = y - 14; b.cd = rnd(3, 7); }
+  g.position.set(b.x, b.y, b.z); balloons.push(b); if (x !== undefined) return;
   log('Ballons steigen über der Stadt auf: Sie schießen Netze!');
 };
-const popBalloon = b => { b.dead = true; burst(b.x, b.y + 9, b.z, 40, 18, true); sfx.boom(.6, 900, .5); S.gold += 8; addXP('d', 15); toast('Ballon abgeschossen', 1.5); };
+const popBalloon = b => { b.dead = true; burst(b.x, b.y + 9, b.z, 40, 18, true); sfx.boom(.6, 900, .5); earn(8); addXP('d', 15); if (Lv.run) { if (Lv.run.k === 'balloons') Lv.point(); } else toast('Ballon abgeschossen', 1.5); };
 const updateDefense = (dt, flying) => {
   const d = dragon, dp = d.pos;
   if (d.netHitT > 0) { d.netHitT -= dt; if (d.netHitT <= 0) d.netHits = 0; }
@@ -1244,8 +1264,8 @@ const updateDefense = (dt, flying) => {
     if (dd < HARPOON.range) { w.cd -= dt; if (w.cd <= 0) { fireGun({ x: w.x, y: gy, z: w.z, t: w.t }, HARPOON); w.cd = HARPOON.cd * rnd(.8, 1.2); } }
   }
   // Ballons bei hohem Alarm
-  const want = flying && S.alarm > 50 ? 2 + (S.era >= 2 ? 1 : 0) + (S.alarm > 80 ? 1 : 0) : 0;
-  if (balloons.filter(b => !b.dead).length < want && Math.random() < dt * .25) spawnBalloon();
+  const want = Lv.run ? balloons.length && 1 : flying && S.alarm > 50 ? 2 + (S.era >= 2 ? 1 : 0) + (S.alarm > 80 ? 1 : 0) : 0;
+  if (!Lv.run && balloons.filter(b => !b.dead).length < want && Math.random() < dt * .25) spawnBalloon();
   for (let i = balloons.length - 1; i >= 0; i--) {
     const b = balloons[i];
     if (b.dead) { b.fall += dt; b.y -= dt * (6 + b.fall * 14); b.g.rotation.z += dt; if (Math.random() < .5) fire.emit(b.x, b.y + 9, b.z, rnd(-2, 2), rnd(2, 6), rnd(-2, 2), .8, 3, 8, F0, F1, .9);
@@ -1253,7 +1273,7 @@ const updateDefense = (dt, flying) => {
     if (!want && S.alarm < 25) { b.top += dt * 20; if (b.y > 400) { scene.remove(b.g); balloons.splice(i, 1); continue; } }
     b.y += (b.top - b.y) * Math.min(1, dt * .3); b.x += Math.sin(T * .1 + b.ph) * dt * 3; b.z += Math.cos(T * .13 + b.ph) * dt * 3;
     b.g.position.set(b.x, b.y + Math.sin(T * .8 + b.ph) * .8, b.z);
-    if (flying && stunT <= 0 && Math.hypot(dp.x - b.x, dp.y - b.y, dp.z - b.z) < NET.range) { b.cd -= dt; if (b.cd <= 0) { fireGun({ x: b.x, y: b.y, z: b.z, t: null }, NET); b.cd = rnd(2.8, 4.2); } }
+    if (flying && !b.calm && stunT <= 0 && Math.hypot(dp.x - b.x, dp.y - b.y, dp.z - b.z) < NET.range) { b.cd -= dt; if (b.cd <= 0) { fireGun({ x: b.x, y: b.y, z: b.z, t: null }, NET); b.cd = rnd(2.8, 4.2) * (Lv.run ? 1.8 : 1); } }
   }
 };
 const updateCombat = (dt, firing) => {
@@ -1262,6 +1282,7 @@ const updateCombat = (dt, firing) => {
   /* Feuer trifft */
   for (const pt of fire.a) {
     if (pt.l <= 0 || !pt.dmg) continue;
+    if (Lv.run && Lv.hit(pt)) { pt.dmg = 0; pt.l = Math.min(pt.l, .12); continue; }
     for (const t of targets) {
       if (t.dead) continue;
       const dx = pt.x - t.x, dz = pt.z - t.z;
@@ -1327,10 +1348,12 @@ const updateCombat = (dt, firing) => {
     const b = balls[i]; b.life -= dt; b.v.y -= 10 * dt; b.m.position.addScaledVector(b.v, dt);
     if (!b.m.isMesh) b.m.quaternion.setFromUnitVectors(UPV, tmp.copy(b.v).normalize());
     const q = b.m.position;
-    for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, F0, F1, 1);
+    for (let k = 0; k < 3; k++) fire.emit(q.x, q.y, q.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .5, 4, 1, flameRainbow ? RB0[(T * 9 + k | 0) % 12] : DF0, flameRainbow ? RB1[(T * 9 + k | 0) % 12] : DF1, 1);
     let hit = q.y < G(q.x, q.z) + 1 || b.life <= 0;
     for (const t of targets) if (!t.dead) { const sh = inShield(t, q.x, q.y, q.z); if (sh) { hit = true; sh.last = -9; Story.bounce(sh, q); } else if (Math.hypot(q.x - t.x, q.z - t.z) < t.d.r && q.y < t.base + t.d.h + 2) hit = true; }
     for (const s of ships) if (!s.dead && Math.hypot(q.x - s.x, q.z - s.z) < 9 && q.y < 20) hit = true;
+    if (Boss.touch(q.x, q.y, q.z, 10)) hit = true;
+    for (const s of balloons) if (!s.dead && Math.hypot(q.x - s.x, q.y - s.y - 6, q.z - s.z) < 9) { hit = true; popBalloon(s); }
     if (hit) { explode(q, 22, 45 + dL() * 4); scene.remove(b.m); balls.splice(i, 1); }
   }
   /* Schiffe */
@@ -1363,7 +1386,8 @@ const camClear = (dist, pad, st) => {
 const updateCamera = dt => {
   const d = dragon;
   fpHands.visible = false; reins[0].visible = reins[1].visible = false;
-  if (mode === 'cine') { rideView(false); Cine.camera(dt); }
+  if (Shop.on) { rideView(false); Shop.camera(dt); }
+  else if (mode === 'cine') { rideView(false); Cine.camera(dt); }
   else if (mode === 'foot' || (mode === 'msg' && d.state !== 'menu')) {
     rideView(false);
     /* Schulterkamera: steht nie in einer Wand, rückt in engen Gassen näher heran */
@@ -1421,6 +1445,7 @@ const updateCamera = dt => {
   const fpView = (mode === 'fly' || d.state === 'menu') && S.cam === 'fp' && d.state !== 'menu';
   if (fpView) fov = camera.aspect < 1 ? 80 : 68;
   else if (camera.aspect < 1.5) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * 1.5 / camera.aspect) * 180 / Math.PI);
+  if (Shop.on) fov = Shop.fov;
   if (mode !== 'cine' && Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   const sc = renderer.domElement.height / 2 / Math.tan(camera.fov * Math.PI / 360);
   fire.m.uniforms.scale.value = smoke.m.uniforms.scale.value = lanterns.m.uniforms.scale.value = sc;
@@ -1461,7 +1486,7 @@ const updateHUD = (dt, firing) => {
   ui.prog.classList.toggle('on', mode === 'foot' && (!!sab || (!coarse && obsP > 0))); bar(ui.progb, sab ? sab.t : obsP);
   /* Drachenwerte im Flug oder wenn er angeschlagen ist, Gold zu Fuß */
   ui.hud.classList.toggle('fly', mode === 'fly'); ui.hud.classList.toggle('hurt', mode !== 'fly' && S.dhp < D.hp * .98);
-  updateGoal(dt); if (ui.goalT.textContent !== goal.text) ui.goalT.textContent = goal.text;
+  lvHud.update(); updateGoal(dt); if (ui.goalT.textContent !== goal.text) ui.goalT.textContent = goal.text;
   Steps.update(); Tips.update(dt); Marks.update();
   hurtFlash -= dt; ui.hurt.style.opacity = hurtFlash > 0 ? 1 : mode === 'foot' && grabT > .02 ? grabT : mode === 'fly' && S.dhp < D.hp * .25 ? .45 : 0;
   drawMini();
@@ -1473,7 +1498,7 @@ const updateHUD = (dt, firing) => {
 const step = dt => {
   T += dt;
   pollPad(dt);
-  updateTime(dt);
+  updateTime(dt); skinU.skT.value += dt;
   let firing = false;
   if (mode !== 'menu') updateCity(dt);
   if (playing()) keyLook(dt);
@@ -1481,13 +1506,13 @@ const step = dt => {
   else if (mode === 'foot') updateFoot(dt);
   if (mode !== 'fly') { sfx.set(sfx.fireG, 0); dragonAI(dt); }
   if (mode === 'cine' && rider.g.visible) riderPose(dt, 0);
-  Cine.update(dt); Story.update(dt);
-  animateDragon(dt, firing);
+  Cine.update(dt); Story.update(dt); Lv.update(dt); if (Shop.on) Shop.update(dt);
+  animateDragon(dt, firing || Shop.fire);
   updateNPCs(dt);
   updateCombat(dt, firing);
   for (const g of gulls) { g.a += dt * g.s * .6; g.m.position.set(g.cx + Math.cos(g.a) * g.r, g.y + Math.sin(T + g.r) * 2, g.cz + Math.sin(g.a) * g.r); g.m.rotation.set(Math.sin(T * 6 + g.r) * .3, -g.a + (g.s > 0 ? Math.PI : 0), 0); }
   fire.update(dt); smoke.update(dt);
-  WU.uTime.value += dt; tufts.update(mode === 'fly' ? dragon.pos : rider.pos, mode !== 'menu' && (mode !== 'fly' || dragon.pos.y - G(dragon.pos.x, dragon.pos.z) < 26));
+  WU.uTime.value += dt; tufts.update(mode === 'fly' ? dragon.pos : rider.pos, (mode !== 'menu' || Shop.on) && (mode !== 'fly' || dragon.pos.y - G(dragon.pos.x, dragon.pos.z) < 26));
   water.material.uniforms.time.value += dt * .6; foam.uniforms.time.value += dt;
   updateCamera(dt);
   // Dauergeräusche (Wind, Meer) sind aus, bis eigene Tonaufnahmen kommen

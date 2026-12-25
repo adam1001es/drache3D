@@ -7,6 +7,9 @@ abbrennen (Flamme), dann reißt die Kette. Sind alle gesprengt, fliegt er mit di
 zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder schnell zuschlagen. Jede Stunde, die vergeht, rüstet die Stadt durch die Zeitalter auf
 (Antike → Mittelalter → Dampfzeitalter → Moderne).
 
+Daneben gibt es 60 Levels (zwölf je Stadt): Ringflug, Ballonjagd, Abbrennen, Schleichen, Eiersuche, Schiffe, Zeitangriff und zum Schluss je ein Drachenduell.
+Jedes Level bringt bis zu drei Sterne und Gold. Mit Gold kauft man im Menü unter „Skins“ Schuppen, Rückenschmuck, Flammenfarben und Kleidung (nur Aussehen, keine Vorteile).
+
 ## Starten
 `index.html` über einen lokalen Webserver öffnen, z. B. `python3 -m http.server`, dann http://localhost:8000.
 
@@ -40,6 +43,9 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 - `js/story.js`: gefangener Drache, Bannketten, Schutzkuppeln, Kamerafahrten (Vorspann, Kette reißt, Befreiung), Lehrstück
 - `js/guide.js`: Zielen und Zielhilfe, Auftrag in drei Zeichen (Auge, Schild, Flamme), Wegmarken, vorgemachte Gesten
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
+- `js/skins.js`: Profil (Gold, Sterne, gekaufte Sachen) und Aussehen von Drache, Flamme und Reiter
+- `js/levels.js`: die 60 Levels, Wetter, Ringe, Eier, Drachenduelle, Ablauf und Anzeige im Level
+- `js/menu.js`: Levelkarte, Ergebnis, Laden für das Aussehen
 - `js/game.js`: Spielregeln, Flug, Kamera, Anzeige, Speicherstand
 - `css/ui.css`: Gestaltung der Oberfläche
 - `js/gfx.js`: Schatten, Himmelslicht, Leuchten, Farbstimmung, Grafikstufen, Laden eigener Modelle

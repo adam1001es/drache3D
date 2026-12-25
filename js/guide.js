@@ -24,7 +24,8 @@ const updateAim = dt => {
       for (const g of q.guns) if (!g.dead) lockList.push({ o: g, x: g.x, y: g.y, z: g.z, r: 2, name: ERA_GUN[S.era].name.replace(/n$/, ''), hp: g.hp / 70, w: .55 });
     }
     for (const b of balloons) if (!b.dead) lockList.push({ o: b, x: b.x, y: b.y + 6, z: b.z, r: 6, name: 'Fesselballon', w: .6 });
-    for (const s of ships) if (!s.dead) lockList.push({ o: s, x: s.x, y: 5, z: s.z, r: 8, name: 'Versorgungsschiff', hp: s.hp / 40, w: .8 });
+    for (const s of ships) if (!s.dead) lockList.push({ o: s, x: s.x, y: 5, z: s.z, r: 8, name: 'Versorgungsschiff', hp: s.hp / (s.max || 40), w: .8 });
+    if (Lv.run) Lv.lock(lockList);
   }
   let best = null, bs = 1;
   for (const q of lockList) {
@@ -58,7 +59,8 @@ const updateGoal = dt => {
   const me = mode === 'fly' ? dragon.pos : rider.pos, foot = mode === 'foot', dist = q => Math.hypot(q.x - me.x, q.z - me.z);
   const set = (text, x, y, z, icon) => { goal.text = text; goal.on = x !== undefined; goal.x = x; goal.y = y; goal.z = z; goal.icon = icon; };
   goal.mount = false;
-  const open = targets.filter(t => !t.dead && awake(t));
+  if (Lv.run && Lv.goal(set, me, foot)) return;
+  const open = Lv.run ? Lv.open() : targets.filter(t => !t.dead && awake(t));
   if (!open.length) { goal.tg = null; goal.step = 3; const N = CITY.next && CITIES[CITY.next]; set(N ? `${CITY.name} ist frei. Pause öffnen, um nach ${N.name} zu reisen` : 'Alle Städte sind frei'); return; }
   /* gewähltes Ziel, sonst das nächste; ein angefangenes Ziel bleibt, bis ein anderes deutlich näher liegt */
   let t = open.find(q => q.id === S.track);

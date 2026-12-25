@@ -150,6 +150,8 @@ const MODELS = {
     // [Knochen, Achse, Winkel beim Fliegen, Anteil Flügelschlag]
     wings: [['bone_44', X, -1.2, -1], ['bone_56', X, 1.2, 1], ['bone_44', Y, .25, 0], ['bone_56', Y, -.25, 0]],
     neck: 'bone_1', head: 'tripoHead_2',
+    torso: [[0, 2.3, -2.2], [1.8, 2.7, 2.5]], lea: [1.72, 2.05], sat: [1.15, .75, 1.25],
+    spine: { line: ['tripoSpine_2', 'tripoSpine_3', 'tripoSpine_4', 'tripoTail_0', 'tripoTail_1', 'tripoTail_2', 'tripoTail_3', 'tripoTail_4', 'tripoTail_5'], n: 9, from: .35 },
     legs: ['tripo0_Left_Limb_0', 'tripo0_Right_Limb_0', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
     tail: ['tripoTail_0', 'tripoTail_2', 'tripoTail_4', 'tripoTail_6']
   },
@@ -159,6 +161,8 @@ const MODELS = {
     mouth: 'tripoHead_6', pitch: X,
     wings: [['bone_38', Z, .3, 1], ['bone_49', Z, -.3, -1], ['bone_39', Z, -1.0, 0], ['bone_50', Z, 1.0, 0]],
     neck: 'tripoHead_0', head: 'tripoHead_4',
+    torso: [[0, 4.2, -3.6], [2.7, 4.2, 4.2]], lea: [1.42, 1.7],
+    spine: { line: ['tripoSpine_0', 'bone_76', 'bone_77', 'bone_78', 'tripoTail_0', 'bone_80', 'bone_81', 'bone_82', 'bone_83', 'bone_84'], n: 11, from: .5 },
     legs: ['tripo0_Left_Limb_0', 'bone_25', 'tripo1_Left_Limb_0', 'tripo1_Right_Limb_0'],
     tail: ['bone_76', 'bone_78', 'tripoTail_0', 'bone_82', 'bone_85']
   }
@@ -204,7 +208,7 @@ const fitModel = (o, m) => {
         sh.vertexShader = 'varying vec3 vWingP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWingP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         sh.fragmentShader = 'uniform float wingOnly;\nuniform vec3 wingC;\nuniform vec3 wingR;\nuniform float wingW;\nvarying vec3 vWingP;\n' +
           sh.fragmentShader.replace('void main() {', 'void main() {\n  if (wingOnly > 0.5 && abs(dot(vWingP - wingC, wingR)) < wingW) discard;');
-        stylize(sh, 2.0);
+        skinPatch(sh, c2.geometry, m.lea); stylize(sh, 2.0);
         c2.material.roughness = Math.max(c2.material.roughness, .85); c2.material.envMapIntensity = .35;
       };
     }
@@ -276,6 +280,7 @@ const loadRig = key => {
     o.traverse(c => { c.userData.model = true; });
     dragon.body.add(o); r.model = o;
     o.traverse(c => { if (c.isBone) { r.bones[c.name] = c; r.rest.set(c, c.quaternion.clone()); } });
+    markLeather(r); dressBack(r);
     const mb = r.bones[m.mouth];
     if (mb) { r.mouthAnchor = new R.Object3D(); mb.add(r.mouthAnchor); }
     const wc = m.walk && g.animations.find(c => m.walk.test(c.name));
@@ -330,6 +335,7 @@ const loadRide = key => {
         }
         geo2.applyMatrix4(n.matrixWorld);
         if (n.matrixWorld.determinant() < 0 && geo2.index) { const ix = geo2.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } }
+        geo2.setAttribute('aLea', new R.BufferAttribute(new Float32Array(geo2.attributes.position.count).fill(1), 1));
         const mm = new R.Mesh(geo2, n.material);
         mm.userData.model = true; mm.castShadow = false; mm.receiveShadow = true; mm.frustumCulled = false; g.add(mm);
       }
@@ -351,7 +357,7 @@ const loadRide = key => {
             '\n  { float f = transformed.z * ' + hs.toFixed(1) + ' - ' + F0 + '; if (f > 0.0) { float a = bendA * f / ' + LEN + '; float dy = transformed.y - ' + Y0 + ';' +
             ' float nf = f * cos(a) + dy * sin(a); float ny = -f * sin(a) + dy * cos(a);' +
             ' transformed.z = (nf + ' + F0 + ') * ' + hs.toFixed(1) + '; transformed.y = ny + ' + Y0 + '; } }');
-          stylize(sh, 1.5);
+          skinPatch(sh, mm.geometry, MODELS[key].lea); stylize(sh, 1.5);
         };
         mat.roughness = Math.max(mat.roughness, .85); mat.envMapIntensity = .35;
       }
@@ -397,6 +403,7 @@ const rideView = on => {
     g.position.set(m.cam[0], m.cam[1] * k, m.cam[2] * (por ? 1 : .9)); g.rotation.set(m.tilt + m.camTilt, 0, 0);
   }
   if (rig && rig.model) rig.model.visible = true;
+  if (rig && rig.backM) for (const q of rig.backM) q.visible = !r;
   /* echte Flügel des ganzen Modells zur Sattel-Ansicht dazu */
   wingU.wingOnly.value = r ? 1 : 0;
   if (r) {
@@ -466,7 +473,7 @@ const loadHero = key => {
         if (n.isBone && n.name === 'Head') h.head = n;
         if (!n.isMesh) return;
         n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false;
-        n.material.envMapIntensity = .6;
+        n.material.envMapIntensity = .6; n.material.onBeforeCompile = clothPatch;
       });
       rider.g.add(o); h.model = o; h.home = o.position.clone();
       h.bones = {}; h.rest = new Map();
