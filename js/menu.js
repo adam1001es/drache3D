@@ -57,7 +57,7 @@ const Shop = (() => {
   document.body.append(el);
   const nav = el.querySelector('nav'), its = el.querySelector('.its'), nm = el.querySelector('.buy b'), bt = el.querySelector('.buy button'), sz = el.querySelector('.sz'), view = el.querySelector('.view'), pan = el.querySelector('.pan');
   const KEYS = ['skin', 'back', 'flame', 'cloth']; let tab = 'skin', sel = {}, keep = null, a = .7, da = 0, h = .3, idle = 9, cur = [0, 0, 0, 0], armed = '';
-  const dist = { skin: [23, 5, 0], back: [21, 6, 2.5], flame: [30, 6, .9], cloth: [5.2, 1.05, 0] };
+  const dist = { skin: [23, 5, 0], back: [20, 6.5, -.25], flame: [30, 6, .9], cloth: [5.2, 1.05, 0] };
   const items = () => {
     nav.innerHTML = KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${WARE_NAME[k]}</button>`).join(''); el.querySelector('.go').innerHTML = svg('coin') + P.gold;
     its.innerHTML = WARE[tab].map(w => `<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''}"><i style="background:linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
@@ -66,7 +66,7 @@ const Shop = (() => {
     const w = wareOf(tab, sel[tab]), ow = owns(tab, w), wr = P.wear[tab] === w.id; nm.textContent = w.name;
     bt.disabled = wr || !ow && P.gold < w.cost; bt.textContent = wr ? 'Angezogen' : ow ? 'Anziehen' : P.gold < w.cost ? `Noch ${w.cost - P.gold} Gold` : armed === w.id ? `Für ${w.cost} Gold kaufen?` : `Kaufen · ${w.cost}`;
   };
-  nav.onclick = e => { const k = e.target.dataset.k; if (!k) return; tab = k; armed = ''; idle = 9; items(); its.scrollLeft = its.scrollTop = 0; };
+  nav.onclick = e => { const k = e.target.dataset.k; if (!k) return; tab = k; armed = ''; idle = 9; a = .7; h = k === 'back' ? .62 : .3; items(); its.scrollLeft = its.scrollTop = 0; };
   its.onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; sel[tab] = b.dataset.w; armed = ''; applyWear(sel); buzz(10); const y = [its.scrollLeft, its.scrollTop]; items(); [its.scrollLeft, its.scrollTop] = y; };
   bt.onclick = () => {
     const w = wareOf(tab, sel[tab]);
@@ -104,8 +104,9 @@ const Shop = (() => {
       }
     },
     camera(dt) {
-      const q = dist[tab], c = tab === 'cloth', p = c ? rider.pos : dragon.pos, s = c ? 1 : dragon.size, por = innerWidth < innerHeight, k = Math.min(1, dt * 5), first = !cur[3];
-      const want = [q[0] * s * (por ? c ? 1.1 : 1.32 : 1), q[1] * s, c ? .16 : h]; for (let i = 0; i < 3; i++) cur[i] = first ? want[i] : cur[i] + (want[i] - cur[i]) * k; cur[3] = 1;
+      const q = dist[tab], c = tab === 'cloth'; if (c) { dragon.g.visible = false; dragonShadow.material.opacity = 0; }   // freier Blick auf die Kleidung
+      const p = c ? rider.pos : dragon.pos, s = c ? 1 : dragon.size, por = innerWidth < innerHeight, k = Math.min(1, dt * 5), first = !cur[3];
+      const want = [q[0] * s * (this.lv >= ADULT_LEVEL && (tab === 'skin' || tab === 'back') ? 1.32 : 1) * (por ? c ? 1.1 : 1.32 : 1), q[1] * s, c ? .16 : h]; for (let i = 0; i < 3; i++) cur[i] = first ? want[i] : cur[i] + (want[i] - cur[i]) * k; cur[3] = 1;
       const an = (c ? rider.yaw + Math.PI + a - .7 : dragon.yaw + a + q[2]), r = cur[0], fx = tab === 'flame' ? -Math.sin(dragon.yaw) * 7 * s : 0, fz = tab === 'flame' ? -Math.cos(dragon.yaw) * 7 * s : 0;
       lookT.set(p.x + fx, p.y + cur[1], p.z + fz); if (first) camT.copy(lookT); camT.lerp(lookT, first ? 1 : k);
       camera.position.set(camT.x + Math.sin(an) * r * Math.cos(cur[2]), camT.y + r * Math.sin(cur[2]), camT.z + Math.cos(an) * r * Math.cos(cur[2]));

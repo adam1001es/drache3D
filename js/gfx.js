@@ -241,7 +241,7 @@ const useRig = (key, announce) => {
   dragon.body.traverse(c => { if (c.isMesh && !c.isSkinnedMesh && !c.userData.model) c.visible = false; });
   dragon.model = r.model; dragon.mouthAnchor = r.mouthAnchor; dragon.seat = new R.Vector3(...r.cfg.seat);
   const eye = new R.Vector3(...r.cfg.eye);
-  if (announce && old && old.model) {
+  if (announce && old && old.model && !(typeof Shop !== 'undefined' && Shop.on)) {
     /* Verwandlung: das Baby wächst leuchtend an, dann wächst der Erwachsene aus seiner Größe heraus; Blick wandert mit */
     grow = { t0: performance.now(), old, neu: r, eye0: (dragon.eye || eye).clone(), eye1: eye };
     dragon.eye = grow.eye0.clone();
@@ -288,15 +288,17 @@ const loadRig = key => {
       const clip = new R.AnimationClip('walk', wc.duration, wc.tracks.filter(t => t.name.endsWith('.quaternion')));
       r.mixer = new R.AnimationMixer(o); r.walk = r.mixer.clipAction(clip); r.walk.play();
     }
-    if (rigWant === key) useRig(key, !!rig);
+    if (rigWant === key) useRig(key, !!rig && growsNow(key));
     else if (!rig && key === 'dragon') useRig(key, false);
   }).catch(() => {});
 };
 /* Wachstum: ab ADULT_LEVEL wird aus dem Baby der erwachsene Drache */
+/* Verwandlung nur zeigen, wenn der Drache im laufenden Abenteuer wirklich gerade erwachsen wird */
+const growsNow = key => key === 'dragonAdult' && typeof mode !== 'undefined' && mode !== 'menu' && !S.grown;
 const setDragonStage = L => {
   const want = L >= ADULT_LEVEL ? 'dragonAdult' : 'dragon';
   if (want === rigWant && (rig === rigs[want] || rigs[want])) return;
-  rigWant = want; loadRig(want); useRig(want, true);
+  rigWant = want; loadRig(want); useRig(want, growsNow(want));
   if (typeof loadRide === 'function') loadRide(want);
 };
 /* Sattel-Ansicht: eigenes Nahmodell (Hals, Sattel, Flügelansätze) nur in der Reiter-Perspektive.
