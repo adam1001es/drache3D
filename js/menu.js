@@ -36,18 +36,17 @@ const lvUi = (() => {
   addEventListener('resize', () => { if (!map.hidden && (innerWidth < innerHeight ? 3 : innerWidth > 980 ? 6 : 4) !== cols) build(); });
   /* Ergebnis: Sterne springen nacheinander auf */
   const result = (l, st, g, t, why) => {
-    const nx = LV_ALL[l.i + 1], canNx = st && nx && lvOpen(nx);
-    rc.innerHTML = `<div class="big">${starRow(0)}</div><h2>${st ? 'Geschafft!' : 'Fast!'}</h2><p>${st ? l.n + (lvTimed(l) ? ` · ${mmss(t)}` : '') : why}</p>${crit(l, st)}${g ? `<p class="rw">${svg('coin')}+ ${g} Gold</p>` : ''}
-      <div class="row">${canNx ? '<button data-a="next">Weiter</button>' : ''}<button data-a="again" class="${canNx ? 'ghost' : ''}">Nochmal</button><button data-a="map" class="ghost">Karte</button></div>`;
+    const nx = LV_ALL[l.i + 1], canNx = st && nx && lvOpen(nx), du = Geist.duel && Geist.duel.l === l ? Geist.duel : null, dn = du && esc(du.name || 'Dein Freund');
+    rc.innerHTML = `<div class="big">${starRow(0)}</div><h2>${st ? du && t < du.t ? 'Gewonnen!' : 'Geschafft!' : 'Fast!'}</h2><p>${!st ? why : du ? t < du.t ? `Du warst ${sec1(du.t - t)} schneller als ${dn}.` : `${dn} war ${sec1(t - du.t)} schneller.` : l.n + (lvTimed(l) ? ` · ${mmss(t)}` : '')}</p>${crit(l, st)}${g ? `<p class="rw">${svg('coin')}+ ${g} Gold</p>` : ''}
+      <div class="row">${canNx ? '<button data-a="next">Weiter</button>' : ''}<button data-a="again" class="${canNx ? 'ghost' : ''}">Nochmal</button><button data-a="map" class="ghost">Karte</button></div>${st && Geist.last ? `<button data-a="duel" class="lite ghost dl">${svg('swords')}${du ? 'Revanche schicken' : 'Freund herausfordern'}</button>` : ''}`;
     show(res, 1); [...rc.querySelectorAll('.big i')].forEach((e, i) => { if (i < st) setTimeout(() => { e.classList.add('on'); sfx.tone(660 + i * 190, 1000 + i * 260, .3, 'triangle', .1); buzz(20); }, 350 + i * 380); });
     rc.onclick = e => {
-      const a = e.target.dataset && e.target.dataset.a; if (!a) return; e.target.textContent = 'Lädt …';
+      const a = e.target.dataset && e.target.dataset.a; if (!a) return; if (a === 'duel') { Duell.share(); return; } e.target.textContent = 'Lädt …';
       if (a === 'map') { show(res, 0); Lv.quit(); open(); refresh(); } else { const n = a === 'next' ? nx : l; setTimeout(() => { if (n.city === CITY.id) { show(res, 0); paused = false; } Lv.go(n); }, 30); }
     };
   };
   const refresh = () => { $('bLv').querySelector('small').textContent = `${starSum()} von ${LV_ALL.length * 3} Sternen`; $('bShop').querySelector('small').textContent = `${P.gold} Gold`; };
-  const goFull = () => { if (coarse && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); };
-  return { open, result, crit, refresh, close() { for (const e of [map, sheet, res]) e.hidden = true; } };
+  return { open, result, crit, refresh, close() { for (const e of [map, sheet, res]) e.hidden = true; Duell.close(); } };
 })();
 $('bLv').onclick = () => { sfx.init(); lvUi.open(); };
 
@@ -118,3 +117,13 @@ const Shop = (() => {
 })();
 $('bShop').onclick = () => Shop.open();
 lvUi.refresh();
+Duell.fromHash();
+
+/* ---------- Offline: nur auf der Webseite (in der App liegt alles schon auf dem Gerät) ----------
+   Vom Startbildschirm geöffnet, holt sich das Spiel nach dem Laden auch die übrigen Modelle. */
+if ('serviceWorker' in navigator && !window.Capacitor && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+  const inst = matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const first = [...performance.getEntriesByType('resource')].map(r => r.name).filter(u => u.startsWith(location.origin));   // beim allerersten Besuch lief der Speicher noch nicht mit
+  const more = inst ? ['dragon', 'dragon_adult', 'ride_baby', 'ride_adult', 'rider', 'rider_m', 'flame'].map(n => new URL(`assets/${n}.glb`, location.href).href).concat(CITY_ORDER.map(c => new URL(`assets/karte/${c}.jpg`, location.href).href)) : [];
+  setTimeout(async () => { for (const u of new Set([location.pathname, ...first, ...more])) try { if (!await caches.match(u)) await fetch(u); } catch (e) {} }, 6000);
+}).catch(() => {});

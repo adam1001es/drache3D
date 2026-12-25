@@ -1,3 +1,9 @@
+/* Schriften liegen bei (lib/fonts, SIL Open Font License) */
+@font-face{font-family:Cinzel;font-weight:600;font-style:normal;font-display:swap;src:url(../lib/fonts/cinzel-600.woff2) format("woff2")}
+@font-face{font-family:Cinzel;font-weight:800;font-style:normal;font-display:swap;src:url(../lib/fonts/cinzel-800.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-style:normal;font-display:swap;src:url(../lib/fonts/alegreya-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-style:normal;font-display:swap;src:url(../lib/fonts/alegreya-sans-700.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:800;font-style:normal;font-display:swap;src:url(../lib/fonts/alegreya-sans-800.woff2) format("woff2")}
 :root{color-scheme:dark;--gold:#f2c14e;--ink:#fbf3e4;--glass:rgba(15,15,24,.46);--line:rgba(255,244,222,.26);--red:#e2452e;--bs:1;
   --l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--t:max(12px,env(safe-area-inset-top));--b:max(14px,env(safe-area-inset-bottom))}
 *{box-sizing:border-box;min-width:0}
@@ -326,4 +332,19 @@ button.x{width:46px;min-height:46px;height:46px;padding:0;border-radius:50%;font
   .nd{height:92px}.path{gap:8px 0}.its button{min-height:98px;padding:7px 3px 5px}.its i{width:44px;height:44px}.pan{gap:8px}
   #lvd .ic{display:none}#lvd .card,#lvr .card{padding:14px 22px;width:min(520px,94vw)}.big i,.big i svg{width:46px;height:46px}.big i:nth-child(2){margin-top:-6px}#lvd p,#lvr p,.crit{margin-bottom:8px}.crit{gap:2px;font-size:15px}
   #menu2{margin-top:10px}button.tile{min-height:44px;padding:5px 14px 5px 11px}
+}
+
+/* ---- Duell ---- */
+#gname{position:fixed;left:0;top:0;z-index:4;pointer-events:none;font-weight:800;font-size:15px;color:#fff;text-shadow:0 1px 4px #000,0 0 8px #000;white-space:nowrap}
+.duel{z-index:23;justify-content:center;background:rgba(10,9,16,.72);text-align:center}
+.duel .card{width:min(420px,94vw);margin:auto;background:#1c1928;border-radius:22px;padding:22px 24px;box-shadow:inset 0 0 0 1.5px var(--line),0 20px 60px rgba(0,0,0,.6)}
+.duel h2{font:800 clamp(24px,4vw,32px)/1.1 Cinzel,serif;color:var(--gold);margin:0 0 8px}.duel p{margin:0 auto 10px;font-size:17px}.duel .small{font-size:15px;margin:0 auto 14px}.duel .row{justify-content:center}
+.duel input{display:block;width:100%;box-sizing:border-box;margin:0 0 16px;padding:12px 14px;border:0;border-radius:12px;font:700 18px "Alegreya Sans",sans-serif;text-align:center;color:var(--ink);background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1.5px var(--line);user-select:text;-webkit-user-select:text;touch-action:manipulation}
+.duel .ic{width:66px;height:66px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:#40365e;box-shadow:inset 0 0 0 3px var(--gold)}.duel .ic svg{width:36px;height:36px}
+button.dl{display:inline-flex;align-items:center;gap:8px;margin:12px auto 0}button.dl svg{width:20px;height:20px;color:var(--gold);pointer-events:none}
+@media (max-height:520px){.duel .ic{display:none}.duel .card{padding:14px 22px}.duel input{margin-bottom:10px;padding:9px}button.dl{margin-top:8px}}
+@media (max-height:520px) and (orientation:landscape){
+  #lvr .card{width:min(700px,94vw);display:grid;grid-template-columns:1fr 1.15fr;gap:2px 22px;align-items:center;align-content:center}
+  #lvr .big,#lvr h2,#lvr .card>p{grid-column:1}#lvr .big{grid-row:1}#lvr h2{grid-row:2}#lvr .card>p{grid-row:3}#lvr .card>p.rw{grid-row:4}
+  #lvr .crit{grid-column:2;grid-row:1/3;justify-self:center}#lvr .card>.row{grid-column:2;grid-row:3;margin:0}#lvr .dl{grid-column:2;grid-row:4;justify-self:center}
 }

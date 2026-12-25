@@ -327,7 +327,7 @@ const Lv = {
     }
     camPitch = .2; aimPitch = 0; look.idle = 9; releaseAll(); goal.t = 0; goal.tg = null; lvHud.build(l);
     show(ui.menu, 0); show(ui.pause, 0); show(ui.msg, 0); show(ui.hud, 1); lvUi.close(); ROOT.classList.add('inlevel'); if (l.k === 'eggs') ROOT.classList.add('nodragon');
-    mode = this.back; this.intro(l);
+    mode = this.back; Geist.start(l); this.intro(l);
   },
   /* Schaden je Sekunde bei vollem Treffer: Grundlage für die Lebenspunkte des Gegners */
   dps() { return D.fireDmg * 200; },
@@ -395,6 +395,7 @@ const Lv = {
     Boss.update(dt);
     if (this.over || !this.started || mode === 'cine') return;
     if (!this.fin) this.t += dt;
+    Geist.update(dt);
     const p = dragon.pos;
     if (l.k === 'rings' && mode === 'fly' && !this.fin) { const q = Rings.list[this.n]; if (q && p.distanceTo(tmpL.set(q.p.x, q.p.y - 2.5 * D.size, q.p.z)) < 13) { for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; tmpL.set(Math.cos(a) * 11, Math.sin(a) * 11, 0).applyQuaternion(q.g.quaternion); fire.emit(q.p.x + tmpL.x, q.p.y + tmpL.y, q.p.z + tmpL.z, tmpL.x * 1.4, tmpL.y * 1.4, tmpL.z * 1.4, rnd(.5, 1), 2, .4, [1, .95, .7], [1, .55, .1], 1, { drag: 1 }); } this.point(); Rings.look(this.n); } }
     if (l.k === 'eggs' && mode === 'foot') for (const e of Eggs.list) if (!e.got && Math.hypot(e.x - rider.pos.x, e.z - rider.pos.z) < 2.6) { e.got = .001; for (let i = 0; i < 26; i++) fire.emit(e.x, G(e.x, e.z) + 1.2, e.z, rnd(-5, 5), rnd(2, 9), rnd(-5, 5), rnd(.4, .9), .7, .1, [1, .95, .7], [1, .55, .1], 1, { drag: 1 }); this.point(); }
@@ -406,14 +407,14 @@ const Lv = {
   win() {
     if (!this.run || this.over) return; this.over = true; const l = this.run, t = this.doneAt || this.t, hp = S.dhp / D.hp;
     const two = l.k === 'boss' ? hp >= .35 : lvTimed(l) ? t <= lvPar(l, 2) : !this.hunted, three = two && (l.k === 'boss' ? hp >= .65 : lvTimed(l) ? t <= lvPar(l, 3) : this.susp < 60), st = 1 + two + three;
-    const had = P.stars[l.id] || 0; let g = 0; const w = lvGold(l); for (let i = had; i < st; i++) g += w[i]; if (!g) g = 5; P.gold += g; P.stars[l.id] = Math.max(had, st); if (!P.best[l.id] || t < P.best[l.id]) P.best[l.id] = Math.round(t * 10) / 10; saveP();
+    const had = P.stars[l.id] || 0; let g = 0; const w = lvGold(l); for (let i = had; i < st; i++) g += w[i]; if (!g) g = 5; P.gold += g; P.stars[l.id] = Math.max(had, st); if (!P.best[l.id] || t < P.best[l.id]) P.best[l.id] = Math.round(t * 10) / 10; saveP(); Geist.finish(l, t);
     if (mode === 'foot') heroCheer(); S.dhp = Math.max(S.dhp, 1); safeT = T + 99; buzz(60); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => sfx.tone(f, f * 1.01, .35, 'triangle', .1), i * 110));
     setTimeout(() => this.result(l, st, g, t), 700);
   },
   lose(why) { if (!this.run || this.over) return; this.over = true; safeT = T + 99; sfx.tone(300, 90, .9, 'triangle', .12); const l = this.run; setTimeout(() => this.result(l, 0, 0, this.t, why), mode === 'crash' ? 100 : 500); },
   result(l, st, g, t, why) { if (this.run !== l) return; releaseAll(); freeMouse(); this.hold = true; paused = true; lvUi.result(l, st, g, t, why); },
   /* alles Level-Eigene wegräumen */
-  stop() { if (Cine.on && this.cine) Cine.end(); this.run = null; this.fin = false; this.doneAt = 0; this.started = false; Rings.clear(); Eggs.clear(); Boss.stop(); Weather.set(0); ROOT.classList.remove('inlevel', 'nodragon'); for (let i = npcs.length - 1; i >= 0; i--) if (npcs[i].lv) { scene.remove(npcs[i].g); npcs.splice(i, 1); } for (const s of ships) { s.lv = 0; s.max = 40; } },
+  stop() { Geist.stop(); if (Cine.on && this.cine) Cine.end(); this.run = null; this.fin = false; this.doneAt = 0; this.started = false; Rings.clear(); Eggs.clear(); Boss.stop(); Weather.set(0); ROOT.classList.remove('inlevel', 'nodragon'); for (let i = npcs.length - 1; i >= 0; i--) if (npcs[i].lv) { scene.remove(npcs[i].g); npcs.splice(i, 1); } for (const s of ships) { s.lv = 0; s.max = 40; } },
   quit() { this.stop(); resetCity(); played = false; paused = false; mode = 'menu'; S = fresh(); Story.sync(); dragon.state = 'menu'; dragon.pos.set(...CITY.menuStart.slice(0, 3)); dragon.yaw = CITY.menuStart[3]; dragon.speed = 32; dragon.pitch = dragon.roll = 0; rider.g.visible = false; S.cam = 'fp'; closeDialog(); show(ui.pause, 0); show(ui.hud, 0); show(ui.msg, 0); show(ui.menu, 1); ui.bCont.hidden = !hasSave(); }
 };
 const tmpL = new R.Vector3();

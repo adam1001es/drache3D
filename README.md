@@ -10,6 +10,8 @@ zu Fuß spionieren, Informanten anwerben, Verkleidungen kaufen oder schnell zusc
 Daneben gibt es 60 Levels (zwölf je Stadt): Ringflug, Ballonjagd, Abbrennen, Schleichen, Eiersuche, Schiffe, Zeitangriff und zum Schluss je ein Drachenduell.
 Jedes Level bringt bis zu drei Sterne und Gold. Mit Gold kauft man im Menü unter „Skins“ Schuppen, Rückenschmuck, Flammenfarben und Kleidung (nur Aussehen, keine Vorteile).
 
+Nach einem geschafften Level kann man einen Freund herausfordern: Der eigene Flug steckt im geteilten Link und fliegt bei ihm als Geist mit. Dafür braucht es keinen Server.
+
 ## Starten
 `index.html` über einen lokalen Webserver öffnen, z. B. `python3 -m http.server`, dann http://localhost:8000.
 
@@ -45,10 +47,20 @@ Empfindlichkeit, Knopfgröße, Linkshänder, Zielhilfe und Grafik stehen in den 
 - `js/actors.js`: Drache, Reiter, Wachen, Bürger, Stützpunkte, Geschütze, Schiffe
 - `js/skins.js`: Profil (Gold, Sterne, gekaufte Sachen) und Aussehen von Drache, Flamme und Reiter
 - `js/levels.js`: die 60 Levels, Wetter, Ringe, Eier, Drachenduelle, Ablauf und Anzeige im Level
+- `js/duell.js`: Geisterflüge, Herausforderung per Link
 - `js/menu.js`: Levelkarte, Ergebnis, Laden für das Aussehen
 - `js/game.js`: Spielregeln, Flug, Kamera, Anzeige, Speicherstand
 - `css/ui.css`: Gestaltung der Oberfläche
 - `js/gfx.js`: Schatten, Himmelslicht, Leuchten, Farbstimmung, Grafikstufen, Laden eigener Modelle
 - `assets/`: eigene 3D-Modelle (siehe `assets/LIESMICH.md`)
-- `lib/`: Three.js r128 mit Water, GLTFLoader und Nachbearbeitung (MIT-Lizenz)
+- `lib/`: Three.js r128 mit Water, GLTFLoader und Nachbearbeitung (MIT-Lizenz), Schriften (SIL Open Font License)
+- `sw.js`: macht das Spiel auf der Webseite offline-fähig
 - `alt-feuer-ueber-dem-tal.html`: erster Arcade-Prototyp
+
+## iPhone-App
+`app/` ist die Hülle für den App Store (Capacitor). Das ganze Spiel liegt in der App und läuft ohne Netz.
+
+1. Mac mit Xcode und Node 22: `cd app && npm ci && npm run bau && npm run oeffnen`
+2. In Xcode unter „Signing & Capabilities“ das eigene Apple-Team wählen, iPhone anschließen, starten.
+
+Bei jedem Push baut GitHub die App ohne Signatur und startet sie einmal im Simulator (`.github/workflows/app.yml`), das Bild davon liegt beim Lauf unter „Artifacts“.

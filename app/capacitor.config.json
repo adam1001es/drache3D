@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.adam1001es.drache3d",
+  "appName": "Drache 3D",
+  "webDir": "www",
+  "backgroundColor": "#14121e",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  }
+}

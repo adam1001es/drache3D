@@ -10,7 +10,11 @@ if (coarse) ROOT.classList.add('coarse');
 const applyOpt = () => { ROOT.classList.toggle('lefty', !!OPT.left); ROOT.style.setProperty('--bs', OPT.btn); };
 const saveOpt = () => { applyOpt(); try { localStorage.setItem('drache3d-opt', JSON.stringify(OPT)); } catch (e) {} };
 applyOpt();
-const buzz = ms => { if (OPT.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
+/* In der App übernimmt die Haptik des Telefons, im Browser navigator.vibrate (fehlt auf dem iPhone) */
+const buzz = ms => {
+  if (!OPT.vib) return; const N = window.Capacitor;
+  try { if (N && N.nativePromise) N.nativePromise('Haptics', 'impact', { style: ms < 15 ? 'LIGHT' : ms < 45 ? 'MEDIUM' : 'HEAVY' }).catch(() => {}); else if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+};
 
 /* ---------- Zustand ---------- */
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -73,6 +77,7 @@ const onPress = code => {
   if (code === 'KeyH') startTrick('roll');
 };
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;   // Name eintippen steuert nicht das Spiel
   if (e.code === 'Tab') e.preventDefault();
   if (mode !== 'menu' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) onPress(e.code);
@@ -175,6 +180,7 @@ const IC = {
   shield: '<path d="M12 3l7.500 2.800v5.400c0 4.600-3.200 7.800-7.500 9.800-4.300-2-7.500-5.200-7.500-9.800V5.800z"/><path d="M4 3.500l16 17"/>',
   hand: '<path d="M7 13V6.500a1.500 1.500 0 0 1 3 0V11M10 10.500V4.800a1.500 1.500 0 0 1 3 0V10.500M13 10.500V5.800a1.500 1.500 0 0 1 3 0V11.500M16 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-1c-2.500 0-4-1-5.200-2.800L3.900 14.200a1.450 1.450 0 0 1 2.300-1.700L7 13.500"/>',
   skip: '<path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/>',
+  swords: '<path d="M4 4l11 11M20 4L9 15M13 17l4-4M7 13l4 4M16.500 16.500L20 20M7.500 16.500L4 20"/>',
   star: '<path d="M12 2.800l2.800 5.900 6.400.8-4.700 4.400 1.200 6.400L12 17.200l-5.700 3.100 1.200-6.400L2.800 9.500l6.400-.8z"/>',
   shirt: '<path d="M8.500 3.500L3 7l2.200 4.200L7 10.300V20.500h10V10.300l1.800.9L21 7l-5.500-3.500a3.500 3.500 0 0 1-7 0z"/>',
   gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M18.500 5.500l-2.100 2.100M7.600 16.400l-2.100 2.100"/>',

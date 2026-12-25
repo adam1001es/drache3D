@@ -1,0 +1,20 @@
+{
+  "name": "drache3d-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App-Hülle für Drache 3D (Capacitor)",
+  "type": "module",
+  "scripts": {
+    "bau": "node bau.mjs && cap sync ios",
+    "oeffnen": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.7.2",
+    "@capacitor/haptics": "8.0.3",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/share": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2"
+  }
+}

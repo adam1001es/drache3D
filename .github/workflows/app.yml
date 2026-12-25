@@ -1,0 +1,46 @@
+# Baut die iPhone-App ohne Signatur und startet sie einmal im Simulator (Bild unter „Artifacts“)
+name: iPhone-App
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app/**', 'js/**', 'css/**', 'lib/**', 'assets/**', 'index.html', '.github/workflows/app.yml']
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run bau
+      - name: App bauen
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Im Simulator starten
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$ID" io.github.adam1001es.drache3d
+          sleep 15; xcrun simctl io "$ID" screenshot start.png
+          sleep 60; xcrun simctl io "$ID" screenshot menue.png
+          xcrun simctl spawn "$ID" launchctl list | grep drache3d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: app/*.png
