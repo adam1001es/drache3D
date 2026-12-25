@@ -58,9 +58,10 @@ const Shop = (() => {
   const nav = el.querySelector('nav'), its = el.querySelector('.its'), nm = el.querySelector('.buy b'), bt = el.querySelector('.buy button'), sz = el.querySelector('.sz'), view = el.querySelector('.view'), pan = el.querySelector('.pan');
   const KEYS = ['skin', 'back', 'flame', 'cloth']; let tab = 'skin', sel = {}, keep = null, a = .7, da = 0, h = .3, idle = 9, cur = [0, 0, 0, 0], armed = '';
   const dist = { skin: [23, 5, 0], back: [20, 6.5, -.25], flame: [30, 6, .9], cloth: [5.2, 1.05, 0] };
+  const PIC = { skin: ['', 'Eigene Gestalt', 'Schuppenfarben'], cloth: ['c_', 'Kostüme', 'Stofffarben'] }, kind = w => !!(w.art || w.kit);
   const items = () => {
     nav.innerHTML = KEYS.map(k => `<button data-k="${k}" class="${k === tab ? 'on' : ''}">${WARE_NAME[k]}</button>`).join(''); el.querySelector('.go').innerHTML = svg('coin') + P.gold;
-    its.innerHTML = WARE[tab].map((w, i, l) => `${tab === 'skin' && i && !!w.art !== !!l[i - 1].art ? `<em>${w.art ? 'Eigene Gestalt' : 'Schuppenfarben'}</em>` : ''}<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''} ${tab === 'skin' ? 'pic' : ''}"><i style="background:${tab === 'skin' ? `url(assets/skins/${w.id}.jpg) center/cover` : `linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)`}">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
+    its.innerHTML = WARE[tab].map((w, i, l) => `${i && PIC[tab] && kind(w) !== kind(l[i - 1]) ? `<em>${PIC[tab][kind(w) ? 1 : 2]}</em>` : ''}<button data-w="${w.id}" class="${sel[tab] === w.id ? 'on' : ''} ${owns(tab, w) ? 'own' : ''} ${PIC[tab] ? 'pic' : ''}"><i style="background:${PIC[tab] ? `url(assets/skins/${PIC[tab][0]}${w.id}.jpg) center/cover` : `linear-gradient(135deg,${w.sw[0]} 42%,${w.sw[1]} 60%)`}">${P.wear[tab] === w.id ? '<u>✓</u>' : ''}</i><span>${w.name}</span><small>${owns(tab, w) ? '' : svg('coin') + w.cost}</small></button>`).join(''); foot();
   };
   const foot = () => {
     const w = wareOf(tab, sel[tab]), ow = owns(tab, w), wr = P.wear[tab] === w.id; nm.textContent = w.name;
@@ -124,7 +125,8 @@ Duell.fromHash();
    Vom Startbildschirm geöffnet, holt sich das Spiel nach dem Laden auch die übrigen Modelle. */
 if ('serviceWorker' in navigator && !window.Capacitor && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
   const inst = matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const first = [...performance.getEntriesByType('resource')].map(r => r.name).filter(u => u.startsWith(location.origin));   // beim allerersten Besuch lief der Speicher noch nicht mit
-  const more = inst ? ['dragon', 'dragon_adult', 'ride_baby', 'ride_adult', 'rider', 'rider_m', 'flame'].map(n => new URL(`assets/${n}.glb`, location.href).href).concat(CITY_ORDER.map(c => new URL(`assets/karte/${c}.jpg`, location.href).href)) : [];
-  setTimeout(async () => { for (const u of new Set([location.pathname, ...first, ...more])) try { if (!await caches.match(u)) await fetch(u); } catch (e) {} }, 6000);
+  const more = inst ? ['dragon', 'dragon_adult', 'ride_baby', 'ride_adult', 'rider', 'rider_m', 'flame'].map(n => `assets/${n}.glb`).concat(CITY_ORDER.map(c => `assets/karte/${c}.jpg`), WARE.skin.map(w => `assets/skins/${w.id}.jpg`), WARE.cloth.map(w => `assets/skins/c_${w.id}.jpg`)).map(u => new URL(u, location.href).href) : [];
+  /* Beim allerersten Besuch lief der Speicher noch nicht mit: alles Geladene nachholen. Mehrmals, weil große Modelle bei langsamem Netz spät fertig werden */
+  const fill = async () => { const seen = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin)); for (const u of new Set([location.pathname, ...seen, ...more])) try { if (!await caches.match(u)) await fetch(u); } catch (e) {} };
+  for (const t of [6, 20, 60, 180]) setTimeout(fill, t * 1000);
 }).catch(() => {});

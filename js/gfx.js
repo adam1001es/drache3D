@@ -480,7 +480,7 @@ const loadHero = key => {
         if (n.isBone && n.name === 'Head') h.head = n;
         if (!n.isMesh) return;
         n.castShadow = true; n.receiveShadow = true; n.frustumCulled = false;
-        n.material.envMapIntensity = .6; n.material.onBeforeCompile = clothPatch;
+        n.material.envMapIntensity = .6; n.material.defines.CLK = (n.matrixWorld.getMaxScaleOnAxis()).toFixed(5); n.material.onBeforeCompile = clothPatch;
       });
       rider.g.add(o); h.model = o; h.home = o.position.clone();
       h.bones = {}; h.rest = new Map();
@@ -489,6 +489,7 @@ const loadHero = key => {
       for (const clip of g.animations) { stripRootMotion(clip); h.acts[clip.name] = h.mixer.clipAction(clip); }
       h.idle = h.acts.idle ? 'idle' : h.acts.look_around ? 'look_around' : Object.keys(h.acts)[0];
       if (h.idle) { h.cur = h.acts[h.idle]; h.cur.play(); }
+      heroKit(h);
   }).catch(() => {});
 };
 /* Root Motion entfernen: Die Animationen schieben die Hüfte über die Schleife nach vorn und springen am Ende zurück

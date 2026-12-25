@@ -1498,7 +1498,7 @@ const updateHUD = (dt, firing) => {
 const step = dt => {
   T += dt;
   pollPad(dt);
-  updateTime(dt); skinU.skT.value += dt; artTick(dt, camera.position.distanceToSquared(dragon.pos) < 3e4);
+  updateTime(dt); skinU.skT.value += dt; kitTick(dt); artTick(dt, camera.position.distanceToSquared(dragon.pos) < 3e4);
   let firing = false;
   if (mode !== 'menu') updateCity(dt);
   if (playing()) keyLook(dt);

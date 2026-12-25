@@ -55,12 +55,20 @@ const WARE = {
   ],
   cloth: [
     { id: 'natur', name: 'Drachenreiter', cost: 0, sw: ['#4a2a5a', '#1f5a68'] },
-    { id: 'rot', name: 'Feuerrot', cost: 80, h: [.0, .78, .9], sw: ['#a3202a', '#5a1018'] },
-    { id: 'gruen', name: 'Waldläufer', cost: 80, h: [.33, .5, .8], sw: ['#3a6a3a', '#1f3a24'] },
-    { id: 'blau', name: 'Meerblau', cost: 80, h: [.6, .75, 1], sw: ['#2a5aa8', '#142a5a'] },
-    { id: 'weiss', name: 'Schneeweiß', cost: 160, h: [.6, .06, 2.6], sw: ['#eef2f6', '#a8b4c0'] },
-    { id: 'schwarz', name: 'Nachtschatten', cost: 160, h: [.7, .2, .42], sw: ['#1c1c26', '#3a3a4a'] },
-    { id: 'gold', name: 'Königsgold', cost: 320, h: [.12, .8, 1.9], sw: ['#e8b43a', '#8a5a14'] }
+    /* echte Kostüme: kleider.js */
+    { id: 'ritter', name: 'Ritterrüstung', cost: 300, kit: 1, h: [.6, .05, 1.2], sw: ['#9aa3ad', '#a81522'] },
+    { id: 'wald', name: 'Waldgewand', cost: 350, kit: 5, h: [.27, .6, .7], sw: ['#356f1c', '#c98a24'] },
+    { id: 'pirat', name: 'Seeräuber', cost: 400, kit: 6, h: [.6, .5, .55], sw: ['#2a1c16', '#e0a83a'] },
+    { id: 'magier', name: 'Sternenmagier', cost: 500, kit: 2, h: [.65, .75, .7], sw: ['#1c2470', '#ffe49a'] },
+    { id: 'koenig', name: 'Königsmantel', cost: 650, kit: 3, h: [.98, .8, .8], sw: ['#a81522', '#e0a83a'] },
+    { id: 'drache', name: 'Drachenrüstung', cost: 800, kit: 4, h: [.43, .55, .7], sw: ['#1e4a3a', '#57b08a'] },
+    /* nur andere Stofffarben */
+    { id: 'rot', name: 'Feuerrot', cost: 40, h: [.0, .78, .9], sw: ['#a3202a', '#5a1018'] },
+    { id: 'gruen', name: 'Moosgrün', cost: 40, h: [.33, .5, .8], sw: ['#3a6a3a', '#1f3a24'] },
+    { id: 'blau', name: 'Meerblau', cost: 40, h: [.6, .75, 1], sw: ['#2a5aa8', '#142a5a'] },
+    { id: 'weiss', name: 'Schneeweiß', cost: 80, h: [.6, .06, 2.6], sw: ['#eef2f6', '#a8b4c0'] },
+    { id: 'schwarz', name: 'Nachtschatten', cost: 80, h: [.7, .2, .42], sw: ['#1c1c26', '#3a3a4a'] },
+    { id: 'gold', name: 'Goldstoff', cost: 120, h: [.12, .8, 1.9], sw: ['#e8b43a', '#8a5a14'] }
   ]
 };
 const WARE_NAME = { skin: 'Drache', flame: 'Flamme', back: 'Rücken', cloth: 'Kleidung' };
@@ -115,15 +123,27 @@ const skinPatch = (sh, geom, lea = [1.42, 1.7], art = {}) => {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += skEm;');
 };
 /* Stoff der Figur umfärben: Haut, Haare und Leder (warme Töne) bleiben, nur Violett, Blau und Rosé des Umhangs wechseln */
-const clothU = { clH: { value: new THREE.Vector3(0, 0, 1) }, clOn: { value: 0 } };
+const clothU = { clH: { value: new THREE.Vector3(0, 0, 1) }, clOn: { value: 0 }, clM: { value: 0 }, skT: skinU.skT };
 const clothPatch = sh => {
   Object.assign(sh.uniforms, clothU);
-  sh.fragmentShader = 'uniform vec3 clH; uniform float clOn;\nvec3 clRgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }\n' +
+  sh.vertexShader = 'varying vec3 vCl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCl = position * CLK;');
+  sh.fragmentShader = 'uniform vec3 clH; uniform float clOn; uniform float clM; uniform float skT; varying vec3 vCl; float clR = -1.0; float clMt = -1.0; vec3 clE = vec3(0.0);\nfloat clHs(vec3 p){ p = fract(p * .3183099 + vec3(.71, .113, .419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nvec3 clRgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }\n' +
     sh.fragmentShader.replace('#include <alphatest_fragment>', `
 if (clOn > 0.5) { vec3 c0 = diffuseColor.rgb; float mx = max(c0.r, max(c0.g, c0.b)), cool = smoothstep(-.12, .1, (c0.b - c0.g) / max(mx, .004)) ;
   float teal = smoothstep(.02, .2, (c0.b - c0.r) / max(mx, .004)); float k = max(cool, teal) * smoothstep(.0, .012, mx);
-  diffuseColor.rgb = mix(c0, clRgb(vec3(clH.x, clH.y, min(1.0, mx * 1.25 * clH.z))), k); }
-#include <alphatest_fragment>`);
+  float lum = min(1.0, mx * 1.25 * clH.z); vec3 cn = clRgb(vec3(clH.x, clH.y, lum));
+  if (clM > .5) { float th = atan(vCl.z, vCl.x), y = vCl.y, m = 0.0, r = .8; lum = clamp(mx * 1.6, .12, 1.0);
+    if (clM < 1.5) { float b = fract(y * 19.0), s = smoothstep(.0, .12, b); cn = vec3(.40, .43, .47) * (.55 + .7 * lum) * (.35 + .65 * s) * (1.0 + .5 * smoothstep(.82, .97, b)); m = .9; r = .34; }
+    else if (clM < 2.5) { vec3 q = vCl * 26.0, id = floor(q); float h = clHs(id); cn = mix(vec3(.012, .018, .10), vec3(.05, .05, .26), lum); clE = vec3(1.0, .82, .42) * step(.86, h) * smoothstep(.30, .05, length(fract(q) - .5)) * (.7 + .3 * sin(skT * 1.6 + h * 40.0)) * 1.4 * k; }
+    else if (clM < 3.5) { vec2 g = vec2(th * 5.0, y * 16.0); float d = abs(fract(g.x + g.y * .5) - .5) + abs(fract(g.x - g.y * .5) - .5), l = smoothstep(.10, .04, abs(d - .5)); cn = mix(vec3(.30, .012, .03) * (.4 + 1.1 * lum), vec3(.72, .42, .09) * (.5 + .8 * lum), l); m = l * .85; r = mix(.75, .35, l); }
+    else if (clM < 4.5) { vec2 g = vec2(th * 7.0, y * 30.0); float row = floor(g.y); vec2 f = vec2(fract(g.x + row * .5) - .5, fract(g.y)); float d = length(f * vec2(1.0, .8) - vec2(0.0, .55)); cn = mix(vec3(.012, .06, .045), vec3(.10, .34, .24), smoothstep(.62, .2, d)) * (.5 + .9 * lum); m = .55; r = .38; }
+    else if (clM < 5.5) { vec3 q = vCl * 22.0; float h = clHs(floor(q)), h2 = clHs(floor(q * 2.3 + 7.0)); cn = mix(vec3(.035, .09, .016), vec3(.17, .24, .05), h * .6 + h2 * .4) * (.5 + 1.0 * lum); cn = mix(cn, vec3(.34, .19, .04), step(.93, h2) * .7); }
+    else { cn = vec3(.016, .030, .075) * (.45 + 1.7 * lum); float warm = smoothstep(.02, .22, (c0.r - c0.b) / max(mx, .004)); cn = mix(cn, vec3(.30, .018, .025) * (.4 + 1.1 * lum), warm); float gr = smoothstep(.55, .8, mx); cn = mix(cn, vec3(.60, .38, .10), gr * .7); m = gr * .6; r = .7; }
+    clR = mix(-1.0, r, step(.5, k)); clMt = m; }
+  diffuseColor.rgb = mix(c0, cn, k); }
+#include <alphatest_fragment>`)
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (clR >= 0.0) { roughnessFactor = clR; metalnessFactor = clMt; }')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += clE;');
 };
 
 /* ---------- Flammenfarbe des eigenen Drachen (brennende Häuser bleiben rot) ---------- */
@@ -208,7 +228,7 @@ const applyWear = (w = P.wear) => {
   skinU.skOn.value = k.a === undefined ? 0 : 1;
   if (k.a !== undefined) { skinU.skA.value.copy(lin(k.a)); skinU.skB.value.copy(lin(k.b)); skinU.skG.value.copy(lin(k.g)).multiplyScalar(k.ga || 1); skinU.skM.value = k.m; }
   const f = wareOf('flame', w.flame); [DF0, DF1, DF0b].forEach((d, i) => { for (let c = 0; c < 3; c++) d[c] = f.c[i][c]; }); flameRainbow = !!f.rainbow; flameU.a.value.setRGB(...DF0); flameU.b.value.setRGB(...DF1);
-  const c = wareOf('cloth', w.cloth); clothU.clOn.value = c.h ? 1 : 0; if (c.h) clothU.clH.value.set(...c.h);
-  if (typeof rigs !== 'undefined') { for (const q in rigs) { dressBack(rigs[q]); dressArt(rigs[q]); } for (const q in rides) rideArt(q); }
+  const c = wareOf('cloth', w.cloth); clothU.clOn.value = c.h ? 1 : 0; clothU.clM.value = c.kit || 0; if (c.h) clothU.clH.value.set(...c.h);
+  if (typeof rigs !== 'undefined') { for (const q in rigs) { dressBack(rigs[q]); dressArt(rigs[q]); } for (const q in rides) rideArt(q); for (const q in heroes) heroKit(heroes[q]); }
 };
 applyWear();
